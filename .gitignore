@@ -16,4 +16,6 @@ build/
 
 # PyInstaller output
 *.spec
+
+# Local debug output (lists your save's players)
 debug.txt

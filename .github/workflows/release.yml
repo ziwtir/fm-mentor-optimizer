@@ -19,5 +19,5 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/FM-Mentor-Optimizer.exe
+          files: dist/FM-Mentor-Optimizer-windows.zip
           generate_release_notes: true

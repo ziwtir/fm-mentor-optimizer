@@ -6,8 +6,8 @@
 
 ## For players
 
-1. Download `FM-Mentor-Optimizer.exe` from the [latest release](../../releases/latest).
-2. Double-click it. The app opens in its own window and lists your FM27 saves automatically. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
+1. Download `FM-Mentor-Optimizer-windows.zip` from the [latest release](../../releases/latest) and extract it (right-click → Extract All).
+2. Open the extracted folder and double-click `FM-Mentor-Optimizer.exe`. Keep the files next to it; the app needs them. The app opens in its own window and lists your FM27 saves automatically. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
 3. Pick a save. Recreate the recommended groups in the game's mentoring screen.
 
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
@@ -16,7 +16,7 @@
 
 The app reads a copy of your save and never changes it. Nothing is uploaded anywhere: it runs entirely on your computer. Close the window to quit.
 
-Windows may show "Windows protected your PC" the first time, because the app isn't code-signed. Click **More info**, then **Run anyway**.
+Windows may show "Windows protected your PC" the first time, because the app isn't code-signed. Click **More info**, then **Run anyway**. A few antivirus engines that guess from a file's packaging rather than its behaviour flag Python apps like this one; Microsoft Defender and the other major engines don't. The app is built from this repository's code by GitHub Actions, so you can check exactly what's in it, or run it from source with `uv run fm-mentor-opt`.
 
 ![Start screen listing saves](docs/start.png)
 
@@ -33,10 +33,10 @@ uv run fm-mentor-opt analyze save.fm                  # same analysis in the ter
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt export save.fm -o squad.json --anonymize   # shareable test data
 uv run fm-mentor-opt debug save.fm                    # raw fields, if something looks wrong
-powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Windows app
+powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Windows app (zip)
 ```
 
-Pushing a tag like `v0.2.0` builds the `.exe` on GitHub Actions and attaches it to a release.
+Pushing a tag like `v0.2.0` builds the app on GitHub Actions and attaches the zip to a release.
 
 On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
 
