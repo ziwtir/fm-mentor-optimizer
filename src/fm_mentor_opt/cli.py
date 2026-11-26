@@ -4,6 +4,7 @@ fm-mentor-opt                               open the app in its own window
 fm-mentor-opt analyze  path/to/career.fm   (or a .json squad file)
 fm-mentor-opt export   path/to/career.fm  -o my_squad.json  [--anonymize]
 fm-mentor-opt debug    path/to/career.fm
+fm-mentor-opt game-plan [--save path/to/career.fm]   (used by the in-game mod)
 """
 
 from __future__ import annotations
@@ -119,6 +120,47 @@ def cmd_debug(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_game_plan(args: argparse.Namespace) -> int:
+    """Always prints one line of JSON: the in-game mod reads it."""
+    from .desktop import app_data_dir
+    from .game_plan import default_folders, latest_save, make_game_plan
+    from .settings import Settings
+
+    out_dir = args.out or app_data_dir()
+    prefs = Settings(app_data_dir() / "settings.json")
+    try:
+        save = args.save
+        if save is None:
+            save = latest_save(default_folders(prefs.extra_folders))
+            if save is None:
+                raise FileNotFoundError(
+                    "Couldn't find any FM saves. Save your game, or add your saves folder "
+                    "in the FM Mentoring Optimizer app."
+                )
+        settings = {
+            "max_mentee_age": args.max_mentee_age,
+            "min_mentor_age": args.min_mentor_age,
+        }
+        # A club picked by hand in the app for this save (lower-league databases need it).
+        plan, path = make_game_plan(Path(save), Path(out_dir), settings, prefs.club_for(save))
+    except Exception as exc:  # noqa: BLE001 - reported to the mod, which shows it in game
+        print(json.dumps({"ok": False, "error": str(exc) or type(exc).__name__}))
+        return 1
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "save": plan["save"],
+                "saved_at": plan["saved_at"],
+                "club": plan["club"],
+                "groups": len(plan["groups"]),
+                "plan": str(path),
+            }
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fm-mentor-opt",
@@ -145,6 +187,13 @@ def build_parser() -> argparse.ArgumentParser:
     debug = sub.add_parser("debug", help="show raw fmsave fields for one player")
     debug.add_argument("save", type=Path)
     debug.set_defaults(func=cmd_debug)
+
+    game = sub.add_parser("game-plan", help="write the plan for the in-game mod (used by the mod)")
+    game.add_argument("--save", type=Path, help="default: your most recent save")
+    game.add_argument("--out", type=Path, help="folder for game-plan.json")
+    game.add_argument("--max-mentee-age", type=int, default=21)
+    game.add_argument("--min-mentor-age", type=int, default=24)
+    game.set_defaults(func=cmd_game_plan)
 
     ui = sub.add_parser("ui", help="open the app in its own window (the default)")
     ui.add_argument("--port", type=int, default=8765)

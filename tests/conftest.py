@@ -1,4 +1,7 @@
+import sys
+import types
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import pytest
 
@@ -36,3 +39,44 @@ def make_player(uid: int, age: int, quality: int = 15, **kw) -> Player:
         personality=personality,
     )
     return Player(**(defaults | kw))
+
+
+# A fake fmsave module shaped like fmsave's records, so no real save file is needed.
+class FakeTable(list):
+    def where(self, **kw):
+        return FakeTable(r for r in self if all(getattr(r, k) == v for k, v in kw.items()))
+
+
+class FakeSave:
+    def __init__(self, players, groups, clubs, all_clubs=None):
+        self._p, self._g, self._c = players, groups, clubs
+        self._all = all_clubs if all_clubs is not None else [NS(club_uid=7, name="Test United")]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def managed_clubs(self):
+        return self._c
+
+    def players(self):
+        return FakeTable(self._p)
+
+    def mentoring(self):
+        return self._g
+
+    def clubs(self):
+        return FakeTable(self._all)
+
+
+@pytest.fixture
+def fake_fmsave(monkeypatch):
+    def install(players, groups=(), clubs=None, all_clubs=None):
+        clubs = [NS(club_uid=7, club_name="Test United")] if clubs is None else clubs
+        mod = types.ModuleType("fmsave")
+        mod.open = lambda path: FakeSave(players, list(groups), clubs, all_clubs)
+        monkeypatch.setitem(sys.modules, "fmsave", mod)
+
+    return install

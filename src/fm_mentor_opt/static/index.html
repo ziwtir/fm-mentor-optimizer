@@ -102,6 +102,10 @@ h2 { font-size: var(--s3); }
 }
 .add-folder input:focus { border-color: var(--pitch); outline: none; box-shadow: 0 0 0 3px var(--pitch-soft); }
 .add-folder p { margin: 10px 0 0; font-size: var(--s-1); color: var(--slate); }
+#club-pick .add-folder { margin-top: 28px; }
+#club-results { margin-top: 18px; max-width: 760px; }
+#club-results .save { grid-template-columns: 1fr auto auto; }
+.source .linkbtn { font-weight: 400; margin-left: 6px; }
 .empty { padding: 20px 4px; color: var(--slate); border-bottom: 1px solid var(--line); }
 .alt { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; margin-top: 24px; color: var(--slate); }
 
@@ -363,13 +367,29 @@ footer p { margin: 0 0 6px; max-width: 80ch; }
       <div class="meter" aria-hidden="true"></div>
     </section>
 
+    <!-- 2b. Which club? (when the save doesn't say) -->
+    <section id="club-pick" hidden>
+      <h1>Which club do you manage?</h1>
+      <p class="lede">“<span id="club-save"></span>” doesn't say which club is yours. This can happen with lower-league and custom databases. Find your club and the app will remember it for this save.</p>
+      <form class="add-folder" id="club-form">
+        <label for="club-query">Club name</label>
+        <div class="field">
+          <input id="club-query" type="text" placeholder="Start typing your club's name" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Search</button>
+        </div>
+      </form>
+      <div id="club-results" aria-live="polite"></div>
+      <div class="error" id="club-error" role="alert" hidden></div>
+      <div class="alt"><button class="linkbtn" id="club-back">Pick a different save</button></div>
+    </section>
+
     <!-- 3. Results -->
     <section id="results" hidden>
       <div class="masthead">
         <div>
           <h1 id="club"></h1>
           <p class="summary" id="summary"></p>
-          <p class="source" id="source"></p>
+          <p class="source"><span id="source"></span><button class="linkbtn" id="change-club" hidden>Not your club?</button></p>
         </div>
         <div class="compare" id="compare"></div>
       </div>
@@ -464,7 +484,7 @@ const pos = (q) => ((Math.min(20, Math.max(1, q)) - 1) / 19) * 100;
 let report = null;
 
 function show(view) {
-  for (const id of ["picker", "loading", "results"]) $(id).hidden = id !== view;
+  for (const id of ["picker", "loading", "club-pick", "results"]) $(id).hidden = id !== view;
   $("change").hidden = view !== "results";
   $("reload").hidden = view !== "results" || !(report && report.reloadable);
   window.scrollTo(0, 0);
@@ -486,7 +506,11 @@ async function api(path, body, headers) {
     body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({ error: "The app stopped responding. Is its window still open?" }));
-  if (!res.ok || data.error) throw new Error(data.error || "Something went wrong.");
+  if (!res.ok || data.error) {
+    const err = new Error(data.error || "Something went wrong.");
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -547,11 +571,59 @@ async function load(label, request) {
     render(true);
     show("results");
   } catch (e) {
+    if (e.data && e.data.need_club) return askClub(e.data.path);
     show("picker");
     $("pick-error").textContent = e.message;
     $("pick-error").hidden = false;
   }
 }
+
+/* ---------------- which club? ---------------- */
+let clubSave = null, clubsRead = false, clubTimer, clubSeq = 0;
+function askClub(path) {
+  clubSave = path;
+  clubsRead = false;
+  $("club-save").textContent = path.split(/[\\/]/).pop().replace(/\.fm$/i, "");
+  $("club-query").value = "";
+  $("club-results").innerHTML = "";
+  $("club-error").hidden = true;
+  show("club-pick");
+  $("club-query").focus();
+}
+async function searchClubs() {
+  const q = $("club-query").value.trim(), seq = ++clubSeq;
+  $("club-error").hidden = true;
+  if (q.length < 2) { $("club-results").innerHTML = ""; return; }
+  if (!clubsRead) $("club-results").innerHTML = `<div class="empty">Reading the clubs in your save. The first search takes a few seconds…</div>`;
+  try {
+    const res = await api("/api/clubs", { path: clubSave, query: q });
+    clubsRead = true;
+    if (seq !== clubSeq) return;
+    $("club-results").innerHTML = res.clubs.length ? res.clubs.map((c, i) => `
+      <button class="save" data-i="${i}">
+        <span class="name">${esc(c.name)}</span>
+        <span class="meta">${c.players == null ? "" : `${c.players} players`}</span>
+        <span class="open">This is my club</span>
+      </button>`).join("") : `<div class="empty">No club matching “${esc(q)}” in this save. Try part of the name.</div>`;
+    $("club-results").querySelectorAll(".save").forEach((b) => b.addEventListener("click", () => {
+      const c = res.clubs[b.dataset.i];
+      load(`Reading ${c.name}’s squad…`, () => api("/api/open", { path: clubSave, club: { uid: c.uid, name: c.name } }));
+    }));
+  } catch (e) {
+    if (seq !== clubSeq) return;
+    $("club-results").innerHTML = "";
+    $("club-error").textContent = e.message;
+    $("club-error").hidden = false;
+  }
+}
+$("club-query").addEventListener("input", () => { clearTimeout(clubTimer); clubTimer = setTimeout(searchClubs, 300); });
+$("club-form").onsubmit = (e) => { e.preventDefault(); clearTimeout(clubTimer); searchClubs(); };
+$("club-back").onclick = () => { show("picker"); listSaves(); };
+$("change-club").onclick = async () => {
+  if (!report || !report.path) return;
+  await api("/api/forget-club", { path: report.path }).catch(() => {});
+  askClub(report.path);
+};
 
 const openSave = (s) => load(`Reading “${s.name}”. Long careers take a few seconds.`, () => api("/api/open", { path: s.path }));
 const openFile = (f) => {
@@ -618,6 +690,7 @@ $("tab-progress").onclick = () => setView("progress");
 function render(animate) {
   const r = report, c = r.counts;
   $("club").textContent = r.club;
+  $("change-club").hidden = !r.club_picked;
   const flaggedText = c.flagged === 1 ? "1 shouldn’t be near them" : `${c.flagged} shouldn’t be near them`;
   $("summary").textContent = `${c.players} first-team players. ${c.mentees} are young enough to mentor, ${c.mentors} would make good mentors, and ${c.flagged ? flaggedText : "nobody needs keeping away"}.`;
   const lo = r.left_out || {}, skipped = [];
@@ -833,6 +906,7 @@ async function reloadSave(automatic) {
   }
 }
 $("reload").onclick = () => reloadSave(false);
+
 
 setInterval(async () => {
   if ($("results").hidden || !report || !report.reloadable || reloading || document.hidden) return;

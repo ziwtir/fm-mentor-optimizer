@@ -1,4 +1,4 @@
-"""Small user settings kept between runs (just the extra save folders for now)."""
+"""Small user settings kept between runs: extra save folders, and clubs picked by hand."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 class Settings:
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.data: dict[str, Any] = {"extra_folders": []}
+        self.data: dict[str, Any] = {"extra_folders": [], "clubs": {}}
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
@@ -31,6 +31,27 @@ class Settings:
 
     def remove_folder(self, folder: str) -> None:
         self.data["extra_folders"] = [f for f in self.extra_folders if f.lower() != folder.lower()]
+        self._save()
+
+    @staticmethod
+    def _club_key(save: str | Path) -> str:
+        return str(Path(save).resolve()).lower()
+
+    def club_for(self, save: str | Path) -> int | None:
+        """The club the user said they manage in this save, if the app had to ask."""
+        entry = (self.data.get("clubs") or {}).get(self._club_key(save))
+        return entry.get("uid") if isinstance(entry, dict) else None
+
+    def remember_club(self, save: str | Path, uid: int, name: str) -> None:
+        clubs = dict(self.data.get("clubs") or {})
+        clubs[self._club_key(save)] = {"uid": uid, "name": name}
+        self.data["clubs"] = clubs
+        self._save()
+
+    def forget_club(self, save: str | Path) -> None:
+        clubs = dict(self.data.get("clubs") or {})
+        clubs.pop(self._club_key(save), None)
+        self.data["clubs"] = clubs
         self._save()
 
     def _save(self) -> None:

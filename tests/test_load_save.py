@@ -1,8 +1,6 @@
 """Exercise load_save() against a fake fmsave module shaped like fmsave's documented records,
 so the adapter is tested without a real 200 MB save file."""
 
-import sys
-import types
 from datetime import date
 from types import SimpleNamespace as NS
 
@@ -51,42 +49,6 @@ def fake_player(
         attributes=NS(determination=16, leadership=14),
         contract=NS(squad_status=NS(label_text=status)),
     )
-
-
-class FakeTable(list):
-    def where(self, **kw):
-        return FakeTable(r for r in self if all(getattr(r, k) == v for k, v in kw.items()))
-
-
-class FakeSave:
-    def __init__(self, players, groups, clubs):
-        self._p, self._g, self._c = players, groups, clubs
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def managed_clubs(self):
-        return self._c
-
-    def players(self):
-        return FakeTable(self._p)
-
-    def mentoring(self):
-        return self._g
-
-
-@pytest.fixture
-def fake_fmsave(monkeypatch):
-    def install(players, groups=(), clubs=None):
-        clubs = [NS(club_uid=7, club_name="Test United")] if clubs is None else clubs
-        mod = types.ModuleType("fmsave")
-        mod.open = lambda path: FakeSave(players, list(groups), clubs)
-        monkeypatch.setitem(sys.modules, "fmsave", mod)
-
-    return install
 
 
 def test_reads_players_and_groups(fake_fmsave):
@@ -216,3 +178,44 @@ def test_club_and_national_team_without_mentoring_picks_the_bigger_squad(fake_fm
     clubs = [NS(club_uid=500, club_name="England"), NS(club_uid=7, club_name="Test United")]
     fake_fmsave(players, [], clubs=clubs)
     assert load_save("career.fm").club_name == "Test United"
+
+
+def test_a_club_picked_by_hand_is_used_when_the_save_does_not_say(fake_fmsave):
+    # Lower-league databases: no managed club and no mentoring rows tied to a club.
+    players = [
+        fake_player(1, "Vet", 31, date(1996, 2, 1), "mc"),
+        fake_player(2, "Kid", 17, date(2010, 3, 1), "stc", personality=9),
+    ]
+    fake_fmsave(players, clubs=[])
+    with pytest.raises(ValueError, match="Couldn't find the club"):
+        load_save("career.fm")
+    squad = load_save("career.fm", club_uid=7)
+    assert squad.club_name == "Test United"
+    assert [p.name for p in squad.players] == ["Vet", "Kid"]
+    assert any("the club you picked" in n for n in squad.notes)
+
+
+def test_list_and_search_clubs(fake_fmsave):
+    from fm_mentor_opt.adapter import list_clubs, search_clubs
+
+    born = date(2000, 1, 1)
+    players = [fake_player(i, f"P{i}", 25, born, "mc", club_uid=7) for i in range(1, 4)]
+    players += [fake_player(9, "Swede", 25, born, "mc", club_uid=8)]
+    players += [fake_player(20 + i, f"W{i}", 25, born, "mc", club_uid=11) for i in range(5)]
+    all_clubs = [
+        NS(club_uid=7, name="Bognor Regis Town"),
+        NS(club_uid=8, name="Malmö FF"),
+        NS(club_uid=9, name="Bognor Regis Town U18"),
+        NS(club_uid=11, name="Bognor Regis Town Women"),
+        NS(club_uid=10, name="England"),  # national team: nobody registered
+    ]
+    fake_fmsave(players, all_clubs=all_clubs)
+    clubs = list_clubs("career.fm")
+    assert {c["name"]: c["players"] for c in clubs}["Bognor Regis Town"] == 3
+
+    found = search_clubs(clubs, "bognor")
+    # Closest name first even with a smaller squad; the empty youth side is left out.
+    assert [c["name"] for c in found] == ["Bognor Regis Town", "Bognor Regis Town Women"]
+    assert search_clubs(clubs, "MALMO")[0]["name"] == "Malmö FF"  # accents and case ignored
+    assert search_clubs(clubs, "england") == []
+    assert search_clubs(clubs, "b") == []  # too short to search

@@ -1,3 +1,3 @@
 """FM27 mentoring-group optimizer."""
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"

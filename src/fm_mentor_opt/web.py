@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from . import __version__
-from .adapter import find_saves, load_json, load_save
+from .adapter import NoManagedClub, find_saves, list_clubs, load_json, load_save, search_clubs
 from .desktop import Lifecycle, app_data_dir
 from .history import CheckIn, History, earlier_than, sort_key
 from .models import Squad
@@ -45,6 +45,7 @@ class AppState:
         self.baseline_id: str | None = None
         self.source_path: Path | None = None  # set when the save can be read again
         self.loaded_mtime: float | None = None
+        self.club_lists: dict[str, list[dict[str, Any]]] = {}  # save path -> its clubs
 
 
 STABLE_SECONDS = 4.0  # FM takes a moment to finish writing a save
@@ -105,12 +106,19 @@ def _asset(name: str) -> bytes:
     return resources.files("fm_mentor_opt").joinpath(name).read_bytes()
 
 
-def read_save_copy(src: Path) -> Squad:
+def read_save_copy(src: Path, club_uid: int | None = None) -> Squad:
     """Read from a temporary copy so a save FM is writing to is never touched or locked."""
     with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
         copy = Path(tmp) / "save.fm"
         shutil.copyfile(src, copy)
-        return load_save(copy)
+        return load_save(copy, club_uid)
+
+
+def clubs_in_copy(src: Path) -> list[dict[str, Any]]:
+    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+        copy = Path(tmp) / "save.fm"
+        shutil.copyfile(src, copy)
+        return list_clubs(copy)
 
 
 def settings_from(body: dict[str, Any]) -> dict[str, int]:
@@ -158,6 +166,10 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report = build_report(squad, **(settings or {}))
                 report["source"] = state.source
                 report["reloadable"] = state.source_path is not None
+                report["club_picked"] = bool(
+                    state.source_path and state.settings.club_for(state.source_path) is not None
+                )
+                report["path"] = str(state.source_path) if state.source_path else None
                 report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
             self._json(report)
 
@@ -175,6 +187,14 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             )  # before reading, so we don't miss a save
             try:
                 squad = loader()
+            except NoManagedClub as exc:
+                if path is None:  # an uploaded copy: we can't search it again later
+                    return self._error(f"{exc} Pick the save from the list instead.")
+                # Ask the user which club is theirs instead of stopping here.
+                return self._json(
+                    {"error": str(exc), "need_club": True, "path": str(path)},
+                    HTTPStatus.CONFLICT,
+                )
             except ValueError as exc:
                 return self._error(str(exc))
             except Exception as exc:  # noqa: BLE001 - shown to the user, not swallowed
@@ -249,7 +269,18 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 path = Path(str(body.get("path", "")))
                 if path.suffix.lower() != ".fm" or not path.is_file():
                     return self._error("That file isn't an FM save (.fm) or no longer exists.")
-                return self._load(lambda: read_save_copy(path), path.name, settings, path=path)
+                club = body.get("club")
+                if isinstance(club, dict) and club.get("uid") is not None:
+                    uid = int(club["uid"])
+                    state.settings.remember_club(path, uid, str(club.get("name", "")))
+                else:
+                    uid = state.settings.club_for(path)
+                return self._load(lambda: read_save_copy(path, uid), path.name, settings, path=path)
+            if self.path == "/api/forget-club":
+                state.settings.forget_club(Path(str(body.get("path", ""))))
+                return self._json({"ok": True})
+            if self.path == "/api/clubs":
+                return self._clubs(Path(str(body.get("path", ""))), str(body.get("query", "")))
             if self.path == "/api/reload":
                 with state.lock:
                     path, source = state.source_path, state.source
@@ -259,8 +290,13 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     )
                 if not path.is_file():
                     return self._error("The save file has been moved or deleted.")
+                uid = state.settings.club_for(path)
                 return self._load(
-                    lambda: read_save_copy(path), source, settings, path=path, keep_baseline=True
+                    lambda: read_save_copy(path, uid),
+                    source,
+                    settings,
+                    path=path,
+                    keep_baseline=True,
                 )
             if self.path == "/api/demo":
                 demo = Path(str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json")))
@@ -271,6 +307,24 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         state.baseline_id = str(body["baseline"])
                 return self._analysis(settings)
             self._error("Not found", HTTPStatus.NOT_FOUND)
+
+        def _clubs(self, path: Path, query: str) -> None:
+            if path.suffix.lower() != ".fm" or not path.is_file():
+                return self._error("That save no longer exists.")
+            key = str(path.resolve()).lower()
+            with state.lock:
+                clubs = state.club_lists.get(key)
+            if clubs is None:  # the first search reads the save once; later ones are instant
+                try:
+                    clubs = clubs_in_copy(path)
+                except Exception as exc:  # noqa: BLE001 - shown to the user
+                    return self._error(
+                        f"Couldn't read the clubs in this save: {type(exc).__name__}: {exc}",
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
+                    )
+                with state.lock:
+                    state.club_lists[key] = clubs
+            self._json({"clubs": search_clubs(clubs, query), "total": len(clubs)})
 
         def _upload(self) -> None:
             name = Path(unquote(self.headers.get("X-Filename", "upload.fm"))).name
@@ -309,7 +363,8 @@ def create_server(
     if history_dir is not None and settings_path is None:
         settings_path = history_dir.parent / "settings.json"  # tests: keep everything together
     state = AppState(
-        History(history_dir or root / "history"), Settings(settings_path or root / "settings.json")
+        History(history_dir or root / "history"),
+        Settings(settings_path or root / "settings.json"),
     )
     server = ThreadingHTTPServer(
         ("127.0.0.1", _free_port(port) if port else 0), make_handler(state)

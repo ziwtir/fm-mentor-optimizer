@@ -11,6 +11,7 @@ import os
 import re
 import statistics
 import sys
+import unicodedata
 import warnings
 from collections import defaultdict
 from datetime import date, datetime
@@ -237,11 +238,14 @@ def save_build(warning_messages: list[str]) -> str | None:
     return None
 
 
-def load_save(path: str | Path) -> Squad:
+def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
+    """Read a save. Pass club_uid when the user has told us which club is theirs."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            club_name, players, groups, skipped, left_out, game_date, guessed = _read_save(path)
+            club_name, players, groups, skipped, left_out, game_date, guessed = _read_save(
+                path, club_uid
+            )
         except NoManagedClub:
             build = save_build([str(w.message) for w in caught])
             raise NoManagedClub(
@@ -253,6 +257,8 @@ def load_save(path: str | Path) -> Squad:
                 "build number at github.com/ziwtir/fm-mentor-optimizer/issues."
             ) from None
     notes = build_notes([str(w.message) for w in caught], skipped)
+    if club_uid is not None:
+        notes.append(f"Using {club_name}, the club you picked for this save.")
     if guessed:
         notes.append(
             f"The save didn't say which club you manage, so the app used {club_name}, the club "
@@ -268,8 +274,18 @@ def load_save(path: str | Path) -> Squad:
     )
 
 
+def _club_name(career_save: Any, club_uid: int) -> str | None:
+    try:
+        found = list(career_save.clubs().where(club_uid=club_uid))
+    except Exception:  # noqa: BLE001
+        return None
+    if not found:
+        return None
+    return getattr(found[0], "name", None) or getattr(found[0], "club_name", None)
+
+
 def _read_save(
-    path: str | Path,
+    path: str | Path, club_uid: int | None = None
 ) -> tuple[str, list[Player], list[MentoringGroup], list[str], dict[str, int], date | None, bool]:
     try:
         import fmsave
@@ -277,9 +293,11 @@ def _read_save(
         raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
 
     with fmsave.open(str(path)) as career_save:
-        clubs = list(career_save.managed_clubs())
+        clubs = [] if club_uid is not None else list(career_save.managed_clubs())
         guessed = False
-        if clubs:
+        if club_uid is not None:  # the user picked their club
+            club_name = _club_name(career_save, club_uid) or "My Club"
+        elif clubs:
             club = choose_club(career_save, clubs)
             club_uid = club.club_uid
             club_name = getattr(club, "club_name", None) or getattr(club, "name", None) or "My Club"
@@ -363,6 +381,68 @@ def _read_save(
     return club_name, players, groups, skipped, left_out, game_date, guessed
 
 
+def list_clubs(path: str | Path) -> list[dict[str, Any]]:
+    """Every club in the save with its squad size, for "which club do you manage?".
+
+    Works whatever database the save uses: every club in a career, standard or added by a
+    database mod, is stored the same way.
+    """
+    try:
+        import fmsave
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with fmsave.open(str(path)) as career_save:
+            sizes: dict[int, int] = defaultdict(int)
+            try:
+                for p in career_save.players():
+                    uid = getattr(p, "club_uid", None)
+                    if uid is not None:
+                        sizes[uid] += 1
+                counted = True
+            except Exception:  # noqa: BLE001 - still offer the names
+                counted = False
+            clubs = []
+            for c in career_save.clubs():
+                uid = getattr(c, "club_uid", None)
+                name = getattr(c, "name", None) or getattr(c, "club_name", None)
+                if uid is None or not name:
+                    continue
+                clubs.append({"uid": uid, "name": name, "players": sizes[uid] if counted else None})
+    return clubs
+
+
+def _fold(text: str) -> str:
+    """Case- and accent-insensitive form, so "malmo" finds "Malmö FF"."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
+
+
+def search_clubs(clubs: list[dict[str, Any]], query: str, limit: int = 12) -> list[dict[str, Any]]:
+    """Best matches first: exact name, then starts with, then contains; within each, the
+    closest (shortest) name, then the bigger squad. So "bognor" lists Bognor Regis Town
+    before Bognor Regis Town Women.
+
+    Clubs with nobody registered (national teams, defunct clubs) are left out.
+    """
+    q = _fold(query.strip())
+    if len(q) < 2:
+        return []
+    ranked = []
+    for c in clubs:
+        if c["players"] == 0:
+            continue
+        name = _fold(c["name"])
+        if q not in name:
+            continue
+        rank = 0 if name == q else 1 if name.startswith(q) or f" {q}" in name else 2
+        ranked.append((rank, len(name), -(c["players"] or 0), c["name"], c))
+    ranked.sort(key=lambda r: r[:4])
+    return [r[4] for r in ranked[:limit]]
+
+
 def windows_documents() -> Path | None:
     """Where Windows really keeps Documents, even if the user moved it to another drive."""
     if sys.platform != "win32":
@@ -406,7 +486,7 @@ def save_folders(
     env: dict[str, str] | None = None,
     documents: Path | None = None,
 ) -> list[tuple[Path, str]]:
-    """Every FM saves folder we can find, with a label for the save list.
+    r"""Every FM saves folder we can find, with a label for the save list.
 
     Covers Steam, Epic and Game Pass, which all default to Documents\Sports Interactive;
     a Documents folder moved to another drive or into OneDrive; FM's cloud saves in

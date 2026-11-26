@@ -1,6 +1,6 @@
 [project]
 name = "fm-mentor-opt"
-version = "0.1.4"
+version = "0.1.5"
 description = "Football Manager 27 mentoring-group optimizer: audits squad personalities and builds better mentoring groups from your save."
 readme = "README.md"
 requires-python = ">=3.12"

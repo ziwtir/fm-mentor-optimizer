@@ -139,3 +139,14 @@ def test_game_pass_style_folder_names_are_found(tmp_path):
     )
     (games / "career.fm").write_bytes(b"x")
     assert [s["game"] for s in find_saves(tmp_path)] == ["Football Manager 2027"]
+
+
+def test_settings_remember_a_picked_club_per_save(tmp_path):
+    save = tmp_path / "career.fm"
+    save.write_bytes(b"fm")
+    settings = Settings(tmp_path / "settings.json")
+    assert settings.club_for(save) is None
+    settings.remember_club(save, 7, "Bognor Regis Town")
+    assert Settings(tmp_path / "settings.json").club_for(save) == 7  # survives a restart
+    settings.forget_club(save)
+    assert Settings(tmp_path / "settings.json").club_for(save) is None
