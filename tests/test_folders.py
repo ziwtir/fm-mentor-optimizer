@@ -96,3 +96,46 @@ def test_check_ins_from_different_saves_never_mix(tmp_path):
     assert [c.squad.players[0].determination for c in career] == [14, 15]
     test = history.all("MK Dons", source="faketest.fm")
     assert [c.squad.players[0].determination for c in test] == [10]
+
+
+def _fm_folder(root, *parts):
+    d = root.joinpath(*parts)
+    d.mkdir(parents=True)
+    return d
+
+
+def test_finds_saves_in_a_documents_folder_moved_to_another_drive(tmp_path):
+    from fm_mentor_opt.adapter import save_folders
+
+    moved = tmp_path / "D" / "Documents"
+    games = _fm_folder(moved, "Sports Interactive", "Football Manager 27", "games")
+    (games / "career.fm").write_bytes(b"x")
+    folders = save_folders(tmp_path / "home", env={}, documents=moved)
+    assert (games, "Football Manager 27") in folders
+
+
+def test_finds_fm_cloud_saves(tmp_path):
+    from fm_mentor_opt.adapter import save_folders
+
+    local = tmp_path / "AppData" / "Local"
+    cloud = _fm_folder(local, "Sports Interactive", "Football Manager 27", "cloud", "games")
+    (cloud / "cloud career.fm").write_bytes(b"x")
+    folders = save_folders(tmp_path / "home", env={"LOCALAPPDATA": str(local)})
+    assert (cloud, "Football Manager 27 (cloud)") in folders
+
+
+def test_finds_saves_sorted_into_subfolders(tmp_path):
+    games = _fm_folder(tmp_path, "Documents", "Sports Interactive", "Football Manager 27", "games")
+    (games / "top.fm").write_bytes(b"x")
+    sub = games / "Wrexham"
+    sub.mkdir()
+    (sub / "wrexham.fm").write_bytes(b"x")
+    assert {s["name"] for s in find_saves(tmp_path)} == {"top", "wrexham"}
+
+
+def test_game_pass_style_folder_names_are_found(tmp_path):
+    games = _fm_folder(
+        tmp_path, "Documents", "Sports Interactive", "Football Manager 2027", "games"
+    )
+    (games / "career.fm").write_bytes(b"x")
+    assert [s["game"] for s in find_saves(tmp_path)] == ["Football Manager 2027"]

@@ -171,17 +171,93 @@ def first_team_id(rows: list[tuple[int | None, int | None, int]]) -> int | None:
     return max(abilities, key=lambda t: (statistics.median(abilities[t]), -slots[t], -t))
 
 
+def choose_club(career_save: Any, clubs: list[Any]) -> Any:
+    """Pick the club to work with when the user manages more than one team.
+
+    A manager can run a club and a national team at the same time (or a network game can
+    have several human managers). Mentoring only exists at clubs, and nobody is registered
+    to a national team, so: prefer the club that has mentoring groups, then the biggest squad.
+    """
+    if len(clubs) == 1:
+        return clubs[0]
+    try:
+        with_mentoring = {getattr(g, "club_uid", None) for g in career_save.mentoring()}
+    except Exception:  # noqa: BLE001 - mentoring unreadable on this build: rely on squad size
+        with_mentoring = set()
+
+    def squad_size(club: Any) -> int:
+        try:
+            return sum(1 for _ in career_save.players().where(club_uid=club.club_uid))
+        except Exception:  # noqa: BLE001
+            return 0
+
+    return max(clubs, key=lambda c: (c.club_uid in with_mentoring, squad_size(c)))
+
+
+def guess_managed_club(career_save: Any) -> tuple[int | None, str | None]:
+    """Fallback when managed_clubs() comes back empty.
+
+    fmsave only stores mentoring groups, tactics, selections and training for the club you
+    manage, so whichever club those rows belong to is almost certainly yours.
+    """
+    for table in ("mentoring", "tactics", "selections", "training"):
+        try:
+            rows = list(getattr(career_save, table)())
+        except Exception:  # noqa: BLE001 - a table this build can't read: try the next one
+            continue
+        for row in rows:
+            uid = getattr(row, "club_uid", None)
+            if uid is not None:
+                name = getattr(row, "club_name", None)
+                if not name:
+                    try:
+                        found = list(career_save.clubs().where(club_uid=uid))
+                        name = getattr(found[0], "name", None) if found else None
+                    except Exception:  # noqa: BLE001
+                        name = None
+                return uid, name or "My Club"
+    return None, None
+
+
 def is_loaned_out(p: Any, club_uid: int) -> bool:
     return (
         bool(getattr(p, "on_loan", False)) and getattr(p, "loan_parent_club_uid", None) == club_uid
     )
 
 
+class NoManagedClub(ValueError):
+    """The save doesn't say which club the user manages, and nothing else gave it away."""
+
+
+def save_build(warning_messages: list[str]) -> str | None:
+    for text in warning_messages:
+        m = re.search(r"build (\d+\.\d+\.\d+\+\d+)", text)
+        if m:
+            return m.group(1)
+    return None
+
+
 def load_save(path: str | Path) -> Squad:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        club_name, players, groups, skipped, left_out, game_date = _read_save(path)
+        try:
+            club_name, players, groups, skipped, left_out, game_date, guessed = _read_save(path)
+        except NoManagedClub:
+            build = save_build([str(w.message) for w in caught])
+            raise NoManagedClub(
+                "Couldn't find the club you manage in this save. If you're between jobs, or only "
+                "manage a national team, there's no club squad to work with yet. Otherwise, this "
+                "save's FM build"
+                + (f" ({build})" if build else "")
+                + " may not be fully supported by the save reader yet. Please report it with that "
+                "build number at github.com/ziwtir/fm-mentor-optimizer/issues."
+            ) from None
     notes = build_notes([str(w.message) for w in caught], skipped)
+    if guessed:
+        notes.append(
+            f"The save didn't say which club you manage, so the app used {club_name}, the club "
+            "your mentoring groups and tactics belong to. If that's wrong, please report it."
+        )
     return Squad(
         club_name=club_name,
         players=players,
@@ -194,19 +270,24 @@ def load_save(path: str | Path) -> Squad:
 
 def _read_save(
     path: str | Path,
-) -> tuple[str, list[Player], list[MentoringGroup], list[str], dict[str, int], date | None]:
+) -> tuple[str, list[Player], list[MentoringGroup], list[str], dict[str, int], date | None, bool]:
     try:
         import fmsave
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
 
     with fmsave.open(str(path)) as career_save:
-        clubs = career_save.managed_clubs()
-        if not clubs:
-            raise ValueError("This save has no managed club (are you between jobs?).")
-        club = clubs[0]
-        club_uid = club.club_uid
-        club_name = getattr(club, "club_name", None) or getattr(club, "name", None) or "My Club"
+        clubs = list(career_save.managed_clubs())
+        guessed = False
+        if clubs:
+            club = choose_club(career_save, clubs)
+            club_uid = club.club_uid
+            club_name = getattr(club, "club_name", None) or getattr(club, "name", None) or "My Club"
+        else:
+            club_uid, club_name = guess_managed_club(career_save)
+            if club_uid is None:
+                raise NoManagedClub
+            guessed = True
 
         everyone = list(career_save.players().where(club_uid=club_uid))
         # FM only lets first-team players mentor or be mentored, and not players out on loan.
@@ -279,24 +360,85 @@ def _read_save(
                 )
             )
 
-    return club_name, players, groups, skipped, left_out, game_date
+    return club_name, players, groups, skipped, left_out, game_date, guessed
 
 
-def save_folders(home: Path | None = None) -> list[Path]:
-    """Every FM 'games' folder we can find: Documents, OneDrive-redirected Documents, macOS."""
+def windows_documents() -> Path | None:
+    """Where Windows really keeps Documents, even if the user moved it to another drive."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        # FOLDERID_Documents {FDD39AD0-238F-46AF-ADB4-6C85480369C7}
+        folder_id = GUID(
+            0xFDD39AD0,
+            0x238F,
+            0x46AF,
+            (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7),
+        )
+        path_ptr = ctypes.c_wchar_p()
+        shell32 = ctypes.windll.shell32
+        if (
+            shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(path_ptr))
+            != 0
+        ):
+            return None
+        try:
+            return Path(path_ptr.value)
+        finally:
+            ctypes.windll.ole32.CoTaskMemFree(path_ptr)
+    except Exception:  # noqa: BLE001 - fall back to the usual guesses
+        return None
+
+
+def save_folders(
+    home: Path | None = None,
+    env: dict[str, str] | None = None,
+    documents: Path | None = None,
+) -> list[tuple[Path, str]]:
+    """Every FM saves folder we can find, with a label for the save list.
+
+    Covers Steam, Epic and Game Pass, which all default to Documents\Sports Interactive;
+    a Documents folder moved to another drive or into OneDrive; FM's cloud saves in
+    AppData\Local; and macOS. Saves somewhere else entirely can be added in the app.
+    """
+    isolated = home is not None  # tests pass a fake home: don't look at this PC's real folders
     home = home or Path.home()
-    roots = [home / "Documents", home / "OneDrive" / "Documents"]
-    roots += [Path(p) / "Documents" for k, p in os.environ.items() if k.startswith("OneDrive")]
+    if env is None:
+        env = {} if isolated else dict(os.environ)
+    if documents is None and not isolated:
+        documents = windows_documents()
+    roots = [d for d in (documents,) if d] + [home / "Documents", home / "OneDrive" / "Documents"]
+    roots += [Path(p) / "Documents" for k, p in env.items() if k.startswith("OneDrive")]
     if sys.platform == "darwin":
         roots.append(home / "Library" / "Application Support")
-    folders = []
+
+    found: list[tuple[Path, str]] = []
     for root in dict.fromkeys(roots):
         si = root / "Sports Interactive"
         if si.is_dir():
-            folders += sorted(
-                p / "games" for p in si.glob("Football Manager*") if (p / "games").is_dir()
-            )
-    return folders
+            for game in sorted(si.glob("Football Manager*")):
+                if (game / "games").is_dir():
+                    found.append((game / "games", game.name))
+
+    local = env.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+    si_local = Path(local) / "Sports Interactive"
+    if si_local.is_dir():
+        for game in sorted(si_local.glob("Football Manager*")):
+            for sub, label in (("cloud/games", f"{game.name} (cloud)"), ("games", game.name)):
+                if (game / sub).is_dir():
+                    found.append((game / sub, label))
+    return found
 
 
 def find_saves(
@@ -304,11 +446,11 @@ def find_saves(
 ) -> list[dict[str, Any]]:
     """Saves newest first: FM's own save folders plus any folders the user added."""
     found = []
-    folders = [(f, f.parent.name) for f in save_folders(home)]
+    folders = list(save_folders(home))
     folders += [(Path(f), Path(f).name or str(f)) for f in extra_folders if Path(f).is_dir()]
     seen: set[str] = set()
     for folder, label in folders:
-        for f in folder.glob("*.fm"):
+        for f in [*folder.glob("*.fm"), *folder.glob("*/*.fm")]:  # also one subfolder down
             if str(f.resolve()).lower() in seen:
                 continue
             seen.add(str(f.resolve()).lower())

@@ -7,7 +7,7 @@
 ## For players
 
 1. Download `FM-Mentor-Optimizer-windows.zip` from the [latest release](../../releases/latest) and extract it (right-click → Extract All).
-2. Open the extracted folder and double-click `FM-Mentor-Optimizer.exe`. Keep the files next to it; the app needs them. The app opens in its own window and lists your FM27 saves automatically. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
+2. Open the extracted folder and double-click `FM-Mentor-Optimizer.exe`. Keep the files next to it; the app needs them. The app opens in its own window and lists your FM27 saves automatically. It works with Steam, Epic and Game Pass, finds saves in a Documents folder you've moved to another drive or OneDrive, and FM cloud saves. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
 3. Pick a save. Recreate the recommended groups in the game's mentoring screen.
 
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
@@ -28,7 +28,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 87 tests, no save file needed
+uv run pytest                                         # 94 tests, no save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt export save.fm -o squad.json --anonymize   # shareable test data

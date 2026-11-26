@@ -122,8 +122,24 @@ def test_hundred_scale_personality_is_converted(fake_fmsave):
 
 def test_between_jobs_gives_clear_error(fake_fmsave):
     fake_fmsave([], clubs=[])
-    with pytest.raises(ValueError, match="between jobs"):
+    with pytest.raises(ValueError, match="between jobs") as err:
         load_save("career.fm")
+    assert "issues" in str(err.value)  # tells the user where to report it
+
+
+def test_finds_the_club_from_mentoring_groups_when_managed_clubs_is_empty(fake_fmsave):
+    # A user's save returned no managed club; the club's mentoring groups still give it away.
+    players = [
+        fake_player(1, "Vet", 31, date(1996, 2, 1), "mc"),
+        fake_player(2, "Kid", 17, date(2010, 3, 1), "stc", personality=9),
+        fake_player(3, "Other club", 25, date(2002, 1, 1), "dc", club_uid=99),
+    ]
+    groups = [NS(club_uid=7, club_name="Test United", label="", group_number=1, member_uids=(1, 2))]
+    fake_fmsave(players, groups, clubs=[])
+    squad = load_save("career.fm")
+    assert squad.club_name == "Test United"
+    assert [p.name for p in squad.players] == ["Vet", "Kid"]
+    assert any("didn't say which club you manage" in n for n in squad.notes)
 
 
 def test_only_first_team_players_are_used(fake_fmsave):
@@ -176,3 +192,27 @@ def test_debug_report_shows_groups_teams_and_loans(fake_fmsave):
     assert g["names_stored_in_save"] == ["Mentor", "Kid", "Someone"]
     assert g["used_by_app"] is True
     assert [loan["name"] for loan in out["loans"]] == ["Away"]
+
+
+def test_club_and_national_team_picks_the_club(fake_fmsave):
+    # National team listed first: nobody is registered to it and it has no mentoring groups.
+    born = date(2000, 1, 1)
+    players = [
+        fake_player(1, "Vet", 31, born, "mc"),
+        fake_player(2, "Kid", 17, born, "stc"),
+        fake_player(3, "Another club's player", 25, born, "dc", club_uid=99),
+    ]
+    clubs = [NS(club_uid=500, club_name="England"), NS(club_uid=7, club_name="Test United")]
+    groups = [NS(club_uid=7, label="", group_number=1, member_uids=(1, 2))]
+    fake_fmsave(players, groups, clubs=clubs)
+    squad = load_save("career.fm")
+    assert squad.club_name == "Test United"
+    assert [p.name for p in squad.players] == ["Vet", "Kid"]
+
+
+def test_club_and_national_team_without_mentoring_picks_the_bigger_squad(fake_fmsave):
+    born = date(2000, 1, 1)
+    players = [fake_player(1, "Vet", 31, born, "mc"), fake_player(2, "Kid", 17, born, "stc")]
+    clubs = [NS(club_uid=500, club_name="England"), NS(club_uid=7, club_name="Test United")]
+    fake_fmsave(players, [], clubs=clubs)
+    assert load_save("career.fm").club_name == "Test United"
