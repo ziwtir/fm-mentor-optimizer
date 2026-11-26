@@ -1,0 +1,23 @@
+# Push a tag like v0.2.0 and GitHub builds the Windows app and attaches it to a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest -q
+      - run: powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/FM-Mentor-Optimizer.exe
+          generate_release_notes: true

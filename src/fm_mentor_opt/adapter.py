@@ -1,0 +1,415 @@
+"""Load a Squad from an FM save (via fmsave) or from a JSON file.
+
+This is the only module that knows fmsave exists. fmsave's records are converted into
+our own models straight away, defensively (getattr with fallbacks), because save
+layouts can shift between FM27 patches and fmsave returns None for values it cannot read.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import statistics
+import sys
+import warnings
+from collections import defaultdict
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from .models import MentoringGroup, Personality, Player, Squad
+
+PERSONALITY_FIELDS = tuple(Personality.model_fields)
+
+# fmsave Positions field -> our unit
+_POSITION_UNITS = {
+    "gk": "GK",
+    "sw": "DEF", "dl": "DEF", "dc": "DEF", "dr": "DEF", "wbl": "DEF", "wbr": "DEF",
+    "dm": "MID", "ml": "MID", "mc": "MID", "mr": "MID",
+    "aml": "ATT", "amc": "ATT", "amr": "ATT", "stc": "ATT",
+}  # fmt: skip
+
+
+# ---------------------------------------------------------------- JSON
+
+
+def load_json(path: str | Path) -> Squad:
+    return Squad.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+
+def save_json(squad: Squad, path: str | Path) -> None:
+    Path(path).write_text(squad.model_dump_json(indent=2), encoding="utf-8")
+
+
+def anonymize(squad: Squad) -> Squad:
+    """Replace names and uids so a fixture can be committed or shared safely."""
+    uid_map = {p.uid: 1000 + i for i, p in enumerate(squad.players)}
+    players = [
+        p.model_copy(update={"uid": uid_map[p.uid], "name": f"Player {i + 1}"})
+        for i, p in enumerate(squad.players)
+    ]
+    groups = [
+        MentoringGroup(
+            label=f"Group {i + 1}",
+            member_uids=[uid_map[u] for u in g.member_uids if u in uid_map],
+        )
+        for i, g in enumerate(squad.mentoring_groups)
+    ]
+    return Squad(club_name="Sample FC", players=players, mentoring_groups=groups)
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def unit_from_positions(positions: Any) -> str:
+    """Pick the unit of the position the player is most familiar with."""
+    best_field, best_value = None, -1
+    for field, _unit in _POSITION_UNITS.items():
+        value = getattr(positions, field, None)
+        if isinstance(value, int) and value > best_value:
+            best_field, best_value = field, value
+    return _POSITION_UNITS[best_field] if best_field and best_value > 0 else "MID"
+
+
+def to_twenty_scale(values: dict[str, int]) -> dict[str, int]:
+    """Personality values should be 1-20. If a save stores them on a 1-100 scale, convert."""
+    if values and max(values.values()) > 20:
+        values = {k: round(v / 5) for k, v in values.items()}
+    return {k: min(20, max(1, v)) for k, v in values.items()}
+
+
+def _birthday(born: date, years: int) -> date:
+    try:
+        return born.replace(year=born.year + years)
+    except ValueError:  # born on 29 February
+        return date(born.year + years, 3, 1)
+
+
+def estimate_game_date(birth_dates_and_ages: list[tuple[date, int]]) -> date | None:
+    """Work out the in-game date from players' birthdays and ages.
+
+    A player aged N was born at least N and less than N+1 years ago, so each player narrows
+    the date to a one-year window. Across a whole squad the windows overlap in a span of
+    days; we take its middle. If the data disagrees (bad values), fall back to a median.
+    """
+    if not birth_dates_and_ages:
+        return None
+    lows = [_birthday(born, age) for born, age in birth_dates_and_ages]
+    highs = [_birthday(born, age + 1) for born, age in birth_dates_and_ages]
+    low, high = max(lows), min(highs)
+    if low < high:
+        return date.fromordinal((low.toordinal() + high.toordinal() - 1) // 2)
+    return date.fromordinal(int(statistics.median(d.toordinal() + 182 for d in lows)))
+
+
+def _save_date(career_save: Any) -> date | None:
+    """Use the save's own in-game date if fmsave exposes it under a name we recognise."""
+    for name in ("game_date", "current_date", "in_game_date", "date"):
+        value = getattr(career_save, name, None)
+        value = value() if callable(value) else value
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+    return None
+
+
+def _personality(raw: Any) -> Personality | None:
+    if raw is None:
+        return None
+    values = {f: getattr(raw, f, None) for f in PERSONALITY_FIELDS}
+    if any(not isinstance(v, int) for v in values.values()) or not any(values.values()):
+        return None
+    return Personality(**to_twenty_scale(values))
+
+
+def _squad_status(p: Any) -> str | None:
+    status = getattr(getattr(p, "contract", None), "squad_status", None)
+    text = getattr(status, "label_text", None)
+    return None if text in (None, "unknown") else text
+
+
+# ---------------------------------------------------------------- fmsave
+
+
+def build_notes(warning_messages: list[str], skipped: list[str]) -> list[str]:
+    """Turn fmsave's technical warnings into one or two sentences a player can act on."""
+    notes = []
+    builds = {
+        m.group(1)
+        for text in warning_messages
+        if "unverified build" in text and (m := re.search(r"build (\S+), an unverified", text))
+    }
+    if builds:
+        notes.append(
+            f"This save is from FM27 build {sorted(builds)[0]}, which the save reader hasn't "
+            "fully verified yet. Groups should still be sensible, but a few values may be off."
+        )
+    elif any("failed" in text.lower() for text in warning_messages):
+        notes.append("Some data in this save failed the reader's checks. Values may be off.")
+    if skipped:
+        notes.append(
+            f"Skipped {len(skipped)} player(s) whose data couldn't be read: {', '.join(skipped)}."
+        )
+    return notes
+
+
+def first_team_id(rows: list[tuple[int | None, int | None, int]]) -> int | None:
+    """Pick the senior team from (team_id, team_slot, current_ability) rows.
+
+    fmsave doesn't say which team slot is the first team, but the senior squad always has
+    the highest ability, so the team with the best median ability wins (lower slot on ties).
+    """
+    abilities: dict[int, list[int]] = defaultdict(list)
+    slots: dict[int, int] = {}
+    for team_id, slot, ability in rows:
+        if team_id is not None:
+            abilities[team_id].append(ability)
+            slots[team_id] = 99 if slot is None else slot
+    if not abilities:
+        return None
+    return max(abilities, key=lambda t: (statistics.median(abilities[t]), -slots[t], -t))
+
+
+def is_loaned_out(p: Any, club_uid: int) -> bool:
+    return (
+        bool(getattr(p, "on_loan", False)) and getattr(p, "loan_parent_club_uid", None) == club_uid
+    )
+
+
+def load_save(path: str | Path) -> Squad:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        club_name, players, groups, skipped, left_out, game_date = _read_save(path)
+    notes = build_notes([str(w.message) for w in caught], skipped)
+    return Squad(
+        club_name=club_name,
+        players=players,
+        mentoring_groups=groups,
+        notes=notes,
+        left_out=left_out,
+        game_date=game_date,
+    )
+
+
+def _read_save(
+    path: str | Path,
+) -> tuple[str, list[Player], list[MentoringGroup], list[str], dict[str, int], date | None]:
+    try:
+        import fmsave
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
+
+    with fmsave.open(str(path)) as career_save:
+        clubs = career_save.managed_clubs()
+        if not clubs:
+            raise ValueError("This save has no managed club (are you between jobs?).")
+        club = clubs[0]
+        club_uid = club.club_uid
+        club_name = getattr(club, "club_name", None) or getattr(club, "name", None) or "My Club"
+
+        everyone = list(career_save.players().where(club_uid=club_uid))
+        # FM only lets first-team players mentor or be mentored, and not players out on loan.
+        senior = first_team_id(
+            [
+                (getattr(p, "team_id", None), getattr(p, "team_slot", None), p.ability.current)
+                for p in everyone
+                if not is_loaned_out(p, club_uid)
+            ]
+        )
+        left_out = {"loaned_out": 0, "other_teams": 0}
+        raw_players = []
+        for p in everyone:
+            if is_loaned_out(p, club_uid):
+                left_out["loaned_out"] += 1
+            elif senior is not None and getattr(p, "team_id", None) != senior:
+                left_out["other_teams"] += 1
+            else:
+                raw_players.append(p)
+
+        dated = [
+            (p.birth_date, p.age)
+            for p in everyone
+            if getattr(p, "birth_date", None) and getattr(p, "age", None) is not None
+        ]
+        try:
+            game_date = _save_date(career_save) or estimate_game_date(dated)
+        except Exception:  # noqa: BLE001 - an unexpected attribute shape shouldn't stop us
+            game_date = estimate_game_date(dated)
+
+        players: list[Player] = []
+        skipped: list[str] = []
+        for p in raw_players:
+            name = p.name or p.common_name or f"uid {p.uid}"
+            attrs = p.attributes
+            if p.age is None or getattr(attrs, "determination", None) is None:
+                skipped.append(name)
+                continue
+            years = None
+            joined = getattr(p, "club_join_date", None)
+            if joined and game_date:
+                years = max(0.0, (game_date - joined).days / 365.25)
+            players.append(
+                Player(
+                    uid=p.uid,
+                    name=name,
+                    age=p.age,
+                    unit=unit_from_positions(p.positions),
+                    current_ability=p.ability.current,
+                    potential_ability=p.ability.potential,
+                    determination=min(20, max(1, attrs.determination)),
+                    leadership=min(20, max(1, getattr(attrs, "leadership", 10) or 10)),
+                    reputation=getattr(p.reputation, "current", 0) or 0,
+                    squad_status=_squad_status(p),
+                    years_at_club=years,
+                    personality=_personality(p.personality),
+                )
+            )
+
+        groups = []
+        for g in career_save.mentoring():
+            if getattr(g, "club_uid", club_uid) not in (club_uid, None):
+                continue
+            if senior is not None and getattr(g, "team_id", senior) != senior:
+                continue  # a youth team's groups
+            groups.append(
+                MentoringGroup(
+                    label=g.label or f"Group {g.group_number}",
+                    member_uids=[u for u in g.member_uids if u is not None],
+                )
+            )
+
+    return club_name, players, groups, skipped, left_out, game_date
+
+
+def save_folders(home: Path | None = None) -> list[Path]:
+    """Every FM 'games' folder we can find: Documents, OneDrive-redirected Documents, macOS."""
+    home = home or Path.home()
+    roots = [home / "Documents", home / "OneDrive" / "Documents"]
+    roots += [Path(p) / "Documents" for k, p in os.environ.items() if k.startswith("OneDrive")]
+    if sys.platform == "darwin":
+        roots.append(home / "Library" / "Application Support")
+    folders = []
+    for root in dict.fromkeys(roots):
+        si = root / "Sports Interactive"
+        if si.is_dir():
+            folders += sorted(
+                p / "games" for p in si.glob("Football Manager*") if (p / "games").is_dir()
+            )
+    return folders
+
+
+def find_saves(
+    home: Path | None = None, extra_folders: list[str] | tuple[str, ...] = ()
+) -> list[dict[str, Any]]:
+    """Saves newest first: FM's own save folders plus any folders the user added."""
+    found = []
+    folders = [(f, f.parent.name) for f in save_folders(home)]
+    folders += [(Path(f), Path(f).name or str(f)) for f in extra_folders if Path(f).is_dir()]
+    seen: set[str] = set()
+    for folder, label in folders:
+        for f in folder.glob("*.fm"):
+            if str(f.resolve()).lower() in seen:
+                continue
+            seen.add(str(f.resolve()).lower())
+            stat = f.stat()
+            found.append(
+                {
+                    "path": str(f),
+                    "name": f.stem,
+                    "game": label,
+                    "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="minutes"),
+                    "size_mb": round(stat.st_size / 1_048_576, 1),
+                    "is_backup": "backup" in f.stem.lower(),
+                }
+            )
+    return sorted(found, key=lambda s: s["modified"], reverse=True)
+
+
+def load_any(path: str | Path) -> Squad:
+    path = Path(path)
+    if path.suffix.lower() == ".json":
+        return load_json(path)
+    return load_save(path)
+
+
+def dump_debug(path: str | Path) -> dict[str, Any]:
+    """What fmsave actually returns for the things the app depends on.
+
+    Run this when the app disagrees with the game: it shows the raw mentoring groups (with
+    the names fmsave stores *and* the names we get by looking the ids up), how players split
+    into teams, and every loan involving the club.
+    """
+    import fmsave
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with fmsave.open(str(path)) as career_save:
+            club = career_save.managed_clubs()[0]
+            club_uid = club.club_uid
+            mine = list(career_save.players().where(club_uid=club_uid))
+            by_uid = {p.uid: p for p in mine}
+
+            teams: dict[Any, list[Any]] = defaultdict(list)
+            for p in mine:
+                teams[getattr(p, "team_id", None)].append(p)
+            senior = first_team_id(
+                [
+                    (getattr(p, "team_id", None), getattr(p, "team_slot", None), p.ability.current)
+                    for p in mine
+                    if not is_loaned_out(p, club_uid)
+                ]
+            )
+
+            groups = []
+            for g in career_save.mentoring():
+                uids = list(g.member_uids)
+                groups.append(
+                    {
+                        "label": g.label,
+                        "group_number": getattr(g, "group_number", None),
+                        "team_id": getattr(g, "team_id", None),
+                        "team_slot": getattr(g, "team_slot", None),
+                        "club_uid": getattr(g, "club_uid", None),
+                        "member_uids": uids,
+                        "names_stored_in_save": list(getattr(g, "member_names", ()) or ()),
+                        "names_from_player_ids": [
+                            by_uid[u].name if u in by_uid else f"not in squad ({u})" for u in uids
+                        ],
+                        "used_by_app": senior is None or getattr(g, "team_id", senior) == senior,
+                    }
+                )
+
+            loans = [
+                {
+                    "name": p.name,
+                    "club_uid": p.club_uid,
+                    "club_name": getattr(p, "club_name", None),
+                    "team_id": getattr(p, "team_id", None),
+                    "on_loan": getattr(p, "on_loan", None),
+                    "loan_parent_club_uid": getattr(p, "loan_parent_club_uid", None),
+                    "loan_end": getattr(p, "loan_end", None),
+                }
+                for p in career_save.players()
+                if getattr(p, "on_loan", False)
+                and club_uid in (p.club_uid, getattr(p, "loan_parent_club_uid", None))
+            ]
+
+            return {
+                "fmsave_version": getattr(fmsave, "__version__", "?"),
+                "club": getattr(club, "club_name", None) or getattr(club, "name", None),
+                "club_uid": club_uid,
+                "first_team_id_chosen_by_app": senior,
+                "teams": {
+                    str(team_id): {
+                        "players": len(ps),
+                        "median_ability": statistics.median(p.ability.current for p in ps),
+                        "slots": sorted({str(getattr(p, "team_slot", None)) for p in ps}),
+                        "example_players": [p.name for p in ps[:4]],
+                    }
+                    for team_id, ps in teams.items()
+                },
+                "mentoring_groups": groups,
+                "loans": loans,
+                "warnings": [str(w.message)[:300] for w in caught],
+            }

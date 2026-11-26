@@ -1,0 +1,178 @@
+"""Command-line entry point.
+
+fm-mentor-opt                               open the app in its own window
+fm-mentor-opt analyze  path/to/career.fm   (or a .json squad file)
+fm-mentor-opt export   path/to/career.fm  -o my_squad.json  [--anonymize]
+fm-mentor-opt debug    path/to/career.fm
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .adapter import anonymize, dump_debug, load_any, save_json
+from .audit import AuditConfig, PlayerAudit, audit_squad
+from .report import build_report
+from .solver import group_value, score_existing, solve
+
+
+def _row(a: PlayerAudit, tag: str) -> str:
+    p = a.player
+    return (
+        f"    {tag:<7}{p.name:<26}{p.age:>3}  {p.unit:<4}"
+        f"quality {a.quality:5.1f}   influence {a.influence:4.2f}"
+        + (f"   priority {a.mentee_priority:4.2f}" if tag == "Mentee" else "")
+    )
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    squad = load_any(args.save)
+    cfg = AuditConfig(max_mentee_age=args.max_mentee_age, min_mentor_age=args.min_mentor_age)
+    report = audit_squad(squad, cfg)
+    plan = solve(report, max_group_size=args.max_group_size)
+
+    if args.json:
+        full = build_report(
+            squad,
+            max_mentee_age=args.max_mentee_age,
+            min_mentor_age=args.min_mentor_age,
+            max_group_size=args.max_group_size,
+        )
+        print(json.dumps(full, indent=2))
+        return 0
+
+    line = "-" * 78
+    print(f"\nFM Mentoring Optimizer v{__version__}  |  {report.club_name}")
+    print(line)
+    for note in squad.notes:
+        print(f"Note: {note}")
+    print(
+        f"Squad {len(report.players)}  |  mentor candidates {len(report.with_role('mentor'))}"
+        f"  |  mentees (<= {cfg.max_mentee_age}) {len(report.with_role('mentee'))}"
+        f"  |  flagged {len(report.with_role('flagged'))}"
+    )
+
+    flagged = report.with_role("flagged")
+    if flagged:
+        print("\n[!] Influential players to keep OUT of mentoring groups")
+        for a in sorted(flagged, key=lambda a: -a.influence):
+            print(
+                f"    {a.player.name} ({a.player.age}), influence {a.influence:.2f}: "
+                + "; ".join(a.flags)
+            )
+
+    print("\nRecommended mentoring groups")
+    if not plan.groups:
+        print("    No valid groups: not enough good mentors or young players to mentor.")
+    for i, g in enumerate(plan.groups, 1):
+        print(f"\n  Group {i}   (value {group_value(g):+.2f})")
+        for a in sorted(g, key=lambda a: (a.role != "mentor", -a.influence)):
+            print(_row(a, "Mentor" if a.role == "mentor" else "Mentee"))
+
+    if plan.unassigned_mentees:
+        names = ", ".join(a.player.name for a in plan.unassigned_mentees)
+        print(f"\n  Not placed (no group would help them): {names}")
+
+    if squad.mentoring_groups:
+        current = score_existing(report, [g.member_uids for g in squad.mentoring_groups])
+        print(f"\nYour current groups score {current:+.2f}  ->  recommended {plan.score:+.2f}")
+        lookup = report.by_uid()
+        for g in squad.mentoring_groups:
+            bad = [
+                lookup[u].player.name
+                for u in g.member_uids
+                if u in lookup and lookup[u].role == "flagged"
+            ]
+            if bad:
+                print(f"    [!] '{g.label}' currently contains flagged player(s): {', '.join(bad)}")
+    else:
+        print(f"\nRecommended plan score {plan.score:+.2f}  (no mentoring groups set up in save)")
+
+    unread = [a for a in report.players if a.player.personality is None]
+    if unread:
+        print(
+            f"\nNote: {len(unread)} player(s) had unreadable hidden personality; "
+            "scored on determination only."
+        )
+    print()
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    squad = load_any(args.save)
+    if args.anonymize:
+        squad = anonymize(squad)
+    save_json(squad, args.output)
+    print(
+        f"Wrote {len(squad.players)} players and {len(squad.mentoring_groups)} groups "
+        f"to {args.output}"
+    )
+    return 0
+
+
+def cmd_debug(args: argparse.Namespace) -> int:
+    print(json.dumps(dump_debug(args.save), indent=2, default=str))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fm-mentor-opt",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    analyze = sub.add_parser("analyze", help="audit the squad and recommend mentoring groups")
+    analyze.add_argument("save", type=Path, help=".fm save or .json squad file")
+    analyze.add_argument("--max-mentee-age", type=int, default=21)
+    analyze.add_argument("--min-mentor-age", type=int, default=24)
+    analyze.add_argument("--max-group-size", type=int, default=3, help="FM27 allows 3")
+    analyze.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    analyze.set_defaults(func=cmd_analyze)
+
+    export = sub.add_parser("export", help="save the squad as JSON (for tests or sharing)")
+    export.add_argument("save", type=Path)
+    export.add_argument("-o", "--output", type=Path, default=Path("my_squad.json"))
+    export.add_argument("--anonymize", action="store_true", help="replace names and ids")
+    export.set_defaults(func=cmd_export)
+
+    debug = sub.add_parser("debug", help="show raw fmsave fields for one player")
+    debug.add_argument("save", type=Path)
+    debug.set_defaults(func=cmd_debug)
+
+    ui = sub.add_parser("ui", help="open the app in its own window (the default)")
+    ui.add_argument("--port", type=int, default=8765)
+    where = ui.add_mutually_exclusive_group()
+    where.add_argument("--browser", action="store_true", help="open in a normal browser tab")
+    where.add_argument("--no-window", action="store_true", help="only run the server")
+    ui.set_defaults(func=cmd_ui)
+    return parser
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    from .desktop import run_app
+
+    run_app(
+        port=args.port, mode="browser" if args.browser else "none" if args.no_window else "window"
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    args = build_parser().parse_args(argv or ["ui"])
+    try:
+        return args.func(args)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

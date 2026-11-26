@@ -1,0 +1,19 @@
+# Never commit real save files or exports from your own career
+*.fm
+*.fm.bak
+my_squad*.json
+exports/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# PyInstaller output
+*.spec
+debug.txt

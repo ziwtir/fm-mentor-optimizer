@@ -1,0 +1,277 @@
+"""Mentoring-group optimizer.
+
+Model
+-----
+A group passes on an influence-weighted average personality (its "signal"): high-influence
+members dominate, and influence is squared so the hierarchy matters more than head count.
+A mentee gains   priority * (signal - own quality)   (x1.1 if a mentor plays in the same unit).
+A group's value is the sum of its mentees' gains; the plan's score is the sum over groups.
+
+Constraints: each group has 3..max_group_size players (FM27 allows exactly 3), with
+1..max_mentors_per_group mentors; nobody is in two groups; flagged players are never placed.
+
+Search
+------
+1. For every possible number of groups k, seed k groups with the k best mentors.
+2. Greedily add mentees (highest priority first) where they gain most.
+3. Repair groups below the minimum size, dissolving any that can't be filled.
+4. Local search: move/swap mentees and mentors until no single change improves the score.
+Keep the best k. Everything is sorted with uid tie-breaks, so results are deterministic.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from .audit import AuditReport, PlayerAudit
+
+EPS = 1e-9
+
+
+@dataclass
+class Plan:
+    groups: list[list[PlayerAudit]]
+    unassigned_mentees: list[PlayerAudit] = field(default_factory=list)
+    score: float = 0.0
+
+
+# ---------------------------------------------------------------- scoring
+
+
+def group_signal(members: list[PlayerAudit]) -> float:
+    weights = [max(a.influence, 0.05) ** 2 for a in members]
+    return sum(w * a.quality for w, a in zip(weights, members, strict=True)) / sum(weights)
+
+
+def group_value(members: list[PlayerAudit]) -> float:
+    if not members:
+        return 0.0
+    signal = group_signal(members)
+    leader_units = {a.player.unit for a in members if a.mentee_priority == 0}
+    value = 0.0
+    for a in members:
+        if a.mentee_priority > 0:
+            affinity = 1.1 if a.player.unit in leader_units else 1.0
+            value += a.mentee_priority * (signal - a.quality) * affinity
+    return value
+
+
+def plan_score(groups: list[list[PlayerAudit]]) -> float:
+    return sum(group_value(g) for g in groups)
+
+
+def score_existing(report: AuditReport, groups: list[list[int]]) -> float:
+    """Score the groups currently set up in the save with the same model."""
+    lookup = report.by_uid()
+    return plan_score([[lookup[u] for u in g if u in lookup] for g in groups])
+
+
+# ---------------------------------------------------------------- solver
+
+
+def _is_mentor(a: PlayerAudit) -> bool:
+    return a.role == "mentor"
+
+
+def _mentor_count(g: list[PlayerAudit]) -> int:
+    return sum(_is_mentor(a) for a in g)
+
+
+GroupValue = Callable[[list[PlayerAudit]], float]
+
+# Changing a group in FM is effort and resets the relationship, so the plan only suggests
+# moving a youngster away from a senior they're already with if it's clearly worth it.
+KEEP_BONUS = 1.0
+
+
+def keep_value(report: AuditReport, current: list[list[int]] | None, bonus: float) -> GroupValue:
+    """group_value plus a bonus for each youngster still grouped with a senior from the save."""
+    lookup = report.by_uid()
+    together: dict[int, set[int]] = {}
+    for g in current or []:
+        members = [lookup[u] for u in g if u in lookup]
+        seniors = {a.uid for a in members if a.mentee_priority == 0}
+        for a in members:
+            if a.mentee_priority > 0:
+                together[a.uid] = seniors
+
+    def value(g: list[PlayerAudit]) -> float:
+        if not together or not bonus:
+            return group_value(g)
+        seniors = {a.uid for a in g if a.mentee_priority == 0}
+        kept = sum(1 for a in g if a.mentee_priority > 0 and together.get(a.uid, set()) & seniors)
+        return group_value(g) + bonus * kept
+
+    return value
+
+
+def solve(
+    report: AuditReport,
+    max_group_size: int = 3,
+    max_mentors_per_group: int = 2,
+    min_group_size: int = 3,
+    current: list[list[int]] | None = None,
+    keep_bonus: float = KEEP_BONUS,
+) -> Plan:
+    """Best plan. With `current` (the save's groups), prefer keeping what's already set up."""
+    mentors = sorted(report.with_role("mentor"), key=lambda a: (-a.quality * a.influence, a.uid))
+    mentees = sorted(
+        (a for a in report.with_role("mentee") if a.mentee_priority > 0),
+        key=lambda a: (-a.mentee_priority, a.uid),
+    )
+    empty = Plan(groups=[], unassigned_mentees=mentees, score=0.0)
+    if not mentors or not mentees or len(mentors) + len(mentees) < min_group_size:
+        return empty
+
+    gv = keep_value(report, current, keep_bonus)
+    limits = (max_group_size, max_mentors_per_group, min_group_size)
+    candidates = [
+        _build([[m] for m in mentors[:k]], mentors, mentees, gv, *limits)
+        for k in range(1, min(len(mentors), len(mentees)) + 1)
+    ]
+    if current:
+        candidates.append(
+            _build(_seed_from(report, current, limits), mentors, mentees, gv, *limits)
+        )
+
+    best, best_objective = empty, 0.0
+    for plan in candidates:
+        objective = sum(gv(g) for g in plan.groups)
+        if plan.groups and objective > best_objective + EPS:
+            best, best_objective = plan, objective
+    return best
+
+
+def _seed_from(
+    report: AuditReport, current: list[list[int]], limits: tuple[int, int, int]
+) -> list[list[PlayerAudit]]:
+    """The save's groups, minus anyone the plan can't use (flagged, too old to mentor...)."""
+    max_size, max_mentors, _ = limits
+    lookup = report.by_uid()
+    seeds, used = [], set()
+    for g in current:
+        members = [
+            lookup[u]
+            for u in g
+            if u in lookup
+            and u not in used
+            and lookup[u].role in ("mentor", "mentee")
+            and (lookup[u].role == "mentor" or lookup[u].mentee_priority > 0)
+        ]
+        mentors = [a for a in members if _is_mentor(a)][:max_mentors]
+        if not mentors:
+            continue
+        group = (mentors + [a for a in members if not _is_mentor(a)])[:max_size]
+        used.update(a.uid for a in group)
+        seeds.append(group)
+    return seeds
+
+
+def _build(
+    groups: list[list[PlayerAudit]],
+    mentors: list[PlayerAudit],
+    mentees: list[PlayerAudit],
+    gv: GroupValue,
+    max_size: int,
+    max_mentors: int,
+    min_size: int,
+) -> Plan:
+    groups = [list(g) for g in groups]
+    placed = {a.uid for g in groups for a in g}
+    spare = [m for m in mentors if m.uid not in placed]
+    pool: list[PlayerAudit] = []
+
+    # 2. greedy placement of everyone not already in a group
+    for m in (m for m in mentees if m.uid not in placed):
+        target, best_gain = None, EPS
+        for g in groups:
+            if len(g) < max_size:
+                gain = gv([*g, m]) - gv(g)
+                if gain > best_gain:
+                    target, best_gain = g, gain
+        (target if target is not None else pool).append(m)
+
+    # 3. repair groups that are too small
+    for g in groups:
+        while len(g) < min_size:
+            options = list(pool)
+            if _mentor_count(g) < max_mentors:
+                options += spare
+            if not options:
+                break
+            pick = max(options, key=lambda c: (gv([*g, c]) - gv(g), -c.uid))
+            g.append(pick)
+            (spare if _is_mentor(pick) else pool).remove(pick)
+    for g in [g for g in groups if len(g) < min_size]:
+        groups.remove(g)
+        for a in g:
+            (spare if _is_mentor(a) else pool).append(a)
+    pool.sort(key=lambda a: (-a.mentee_priority, a.uid))
+    spare.sort(key=lambda a: (-a.quality * a.influence, a.uid))
+
+    # 4. local search
+    for _ in range(500):
+        if not _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size):
+            break
+
+    return Plan(groups=groups, unassigned_mentees=pool, score=plan_score(groups))
+
+
+def _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size) -> bool:
+    """Apply the first single change that improves the score. Returns False at a local optimum."""
+
+    def better(old_groups, new_groups) -> bool:
+        return sum(gv(g) for g in new_groups) > sum(gv(g) for g in old_groups) + EPS
+
+    for gi, g in enumerate(groups):
+        for a in list(g):
+            mentee = not _is_mentor(a)
+            # move a mentee to another group, or out of mentoring entirely
+            if mentee and len(g) > min_size:
+                without = [x for x in g if x is not a]
+                for h in groups[gi + 1 :] + groups[:gi]:
+                    if len(h) < max_size and better([g, h], [without, [*h, a]]):
+                        g.remove(a)
+                        h.append(a)
+                        return True
+                if better([g], [without]):
+                    g.remove(a)
+                    pool.append(a)
+                    return True
+            # swap with a member of another group (same kind: mentee<->mentee, mentor<->mentor)
+            for h in groups[gi + 1 :]:
+                for b in list(h):
+                    if _is_mentor(b) != _is_mentor(a):
+                        continue
+                    new_g = [b if x is a else x for x in g]
+                    new_h = [a if x is b else x for x in h]
+                    if better([g, h], [new_g, new_h]):
+                        g[g.index(a)] = b
+                        h[h.index(b)] = a
+                        return True
+            # swap with someone not currently in a group
+            bench = spare if _is_mentor(a) else pool
+            for b in list(bench):
+                new_g = [b if x is a else x for x in g]
+                if better([g], [new_g]):
+                    g[g.index(a)] = b
+                    bench[bench.index(b)] = a
+                    return True
+            # drop a second mentor
+            if not mentee and _mentor_count(g) > 1 and len(g) > min_size:
+                without = [x for x in g if x is not a]
+                if better([g], [without]):
+                    g.remove(a)
+                    spare.append(a)
+                    return True
+
+        # add someone from the bench
+        if len(g) < max_size:
+            bench = list(pool) + (list(spare) if _mentor_count(g) < max_mentors else [])
+            for b in bench:
+                if better([g], [[*g, b]]):
+                    g.append(b)
+                    (spare if _is_mentor(b) else pool).remove(b)
+                    return True
+    return False

@@ -1,0 +1,95 @@
+# FM Mentoring Optimizer
+
+**Better mentoring groups for Football Manager 27, straight from your save.** It finds the senior players whose habits you don't want rubbing off on your youngsters, then builds mentoring groups that give every prospect a role model with a better personality than their own.
+
+![Recommended groups for a sample squad](docs/results.png)
+
+## For players
+
+1. Download `FM-Mentor-Optimizer.exe` from the [latest release](../../releases/latest).
+2. Double-click it. The app opens in its own window and lists your FM27 saves automatically. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
+3. Pick a save. Recreate the recommended groups in the game's mentoring screen.
+
+**See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
+
+![Progress tab for the sample squad](docs/progress.png)
+
+The app reads a copy of your save and never changes it. Nothing is uploaded anywhere: it runs entirely on your computer. Close the window to quit.
+
+Windows may show "Windows protected your PC" the first time, because the app isn't code-signed. Click **More info**, then **Run anyway**.
+
+![Start screen listing saves](docs/start.png)
+
+## For developers
+
+Needs [uv](https://docs.astral.sh/uv/).
+
+```powershell
+uv sync
+uv run fm-mentor-opt                                  # open the app in its own window
+uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
+uv run pytest                                         # 87 tests, no save file needed
+uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
+uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
+uv run fm-mentor-opt export save.fm -o squad.json --anonymize   # shareable test data
+uv run fm-mentor-opt debug save.fm                    # raw fields, if something looks wrong
+powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Windows app
+```
+
+Pushing a tag like `v0.2.0` builds the `.exe` on GitHub Actions and attaches it to a release.
+
+On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
+
+## How it works
+
+**1. Audit.** Every player gets three scores:
+
+| Score | Range | Built from |
+|---|---|---|
+| Personality quality | 1–20 | Determination 25%, Professionalism 30%, Ambition 15%, Pressure 10%, Temperament 10%, Sportsmanship 10%, minus a penalty for high Controversy |
+| Influence | 0–1 | Age 30%, squad status 25%, reputation rank in squad 20%, Leadership 15%, years at club 10% |
+| Mentee priority | 0–1 | Potential minus current ability 40%, youth 30%, room to improve personality 30% |
+
+Only first-team players are considered: youth and reserve teams and players out on loan are left out, as in the game. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
+
+**2. Optimize.** A group passes on the influence-weighted average personality of its members (influence squared, so the hierarchy dominates). Each mentee gains `priority x (group signal - own quality)`, with a 10% bonus when a mentor plays in the same unit. The solver:
+
+1. tries every possible number of groups,
+2. seeds each with the best available mentor and places mentees greedily,
+3. repairs groups that are short of FM27's three players,
+4. runs a local search (moves and swaps of mentees and mentors) until no single change helps,
+
+and keeps the best plan. Results are deterministic.
+
+## Assumptions and limitations
+
+- **SI does not publish the mentoring formula.** The weights above are this project's model, based on community testing (influential, older players pass on more; large groups dilute the effect). They are all in `AuditConfig` so you can change them.
+- **FM's real team hierarchy isn't stored in the save**, so influence is estimated from the things the hierarchy is built from.
+- Local search finds a very good plan, not a proven optimum. An exact integer-programming formulation is on the roadmap.
+- Progress compares youngsters in a group with those who aren't, because personalities also change with age, coaches and the dressing room. It's a fair comparison, not proof, and small squads make the averages jumpy. It uses every check-in in the period to work out how long each youngster spent with each mentor, assuming the groups seen at a check-in were set up right after the previous one (which is what happens when you follow the plan). Keeping the app open while you play makes check-ins frequent, so this stays accurate. Each save file has its own check-ins, so a test copy or FM's backup never gets compared with your real career. Check-ins are kept in `%LOCALAPPDATA%\FM-Mentor-Optimizer\history` on your PC.
+- If fmsave can't decode a player's hidden personality (e.g. after an FM patch), that player is scored on Determination alone and the output says so.
+
+## Project layout
+
+```
+src/fm_mentor_opt/
+  models.py    our own Pydantic models (the rest of the code never touches fmsave)
+  adapter.py   .fm save / JSON -> models
+  audit.py     quality, influence, mentee priority, flags
+  solver.py    group scoring + optimizer
+  report.py    one JSON analysis shared by the UI and --json
+  history.py   check-ins: a small JSON record per club per in-game date
+  progress.py  compares two check-ins, mentored youngsters vs the rest
+  web.py       local server + JSON API (standard library only)
+  desktop.py   native app window, fallbacks, single instance, quit on close
+  settings.py  remembered extra save folders
+  static/      the app's single page (HTML, CSS, JS, no build step)
+  cli.py       command-line interface; no arguments opens the app
+tests/         pytest suite, including real HTTP tests against the server
+```
+
+## Roadmap
+
+- [x] Local app with save discovery, drag-and-drop and live settings
+- [ ] Exact solver (integer programming) to benchmark the heuristic
+- [x] Track personality changes across saves to measure what mentoring actually did

@@ -1,0 +1,317 @@
+"""Local web app: a tiny JSON API plus one static page, on Python's built-in HTTP server.
+
+No web framework on purpose: nothing extra to install, and it packages into a single
+Windows .exe cleanly. It only listens on 127.0.0.1, so nothing is exposed to the network.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import tempfile
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+from . import __version__
+from .adapter import find_saves, load_json, load_save
+from .desktop import Lifecycle, app_data_dir
+from .history import CheckIn, History, earlier_than, sort_key
+from .models import Squad
+from .progress import compare
+from .report import build_report
+from .settings import Settings, folder_from_input
+
+MAX_UPLOAD = 4 * 1024**3
+LIMITS = {"max_mentee_age": (15, 25), "min_mentor_age": (18, 35), "max_group_size": (3, 8)}
+
+
+class AppState:
+    def __init__(self, history: History, settings: Settings | None = None) -> None:
+        self.settings = settings or Settings(Path(tempfile.gettempdir()) / "fm-mentor-unused.json")
+        self.lock = threading.Lock()
+        self.squad: Squad | None = None
+        self.source: str | None = None
+        self.lifecycle = Lifecycle()
+        self.history = history
+        self.current: CheckIn | None = None
+        self.checkins: list[CheckIn] = []  # for the open club, oldest first
+        self.baseline_id: str | None = None
+        self.source_path: Path | None = None  # set when the save can be read again
+        self.loaded_mtime: float | None = None
+
+
+STABLE_SECONDS = 4.0  # FM takes a moment to finish writing a save
+
+
+def save_status(state: AppState, now: float | None = None) -> dict[str, Any]:
+    """Has FM written a newer version of the open save, and has it finished writing?"""
+    path, loaded = state.source_path, state.loaded_mtime
+    if path is None or loaded is None:
+        return {"reloadable": False, "changed": False}
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {"reloadable": False, "changed": False}
+    now = time.time() if now is None else now
+    return {"reloadable": True, "changed": mtime > loaded and now - mtime >= STABLE_SECONDS}
+
+
+def demo_checkins(squad: Squad) -> list[CheckIn]:
+    """The sample squad ships with one earlier check-in so the Progress tab has a story."""
+    raw = json.loads(_asset("data/demo_history.json"))
+    earlier = [CheckIn.model_validate(c) for c in raw]
+    now = CheckIn(
+        id="sample-now", taken_at=earlier[-1].taken_at, source="Sample squad", squad=squad
+    )
+    return [*earlier, now]
+
+
+def progress_payload(state: AppState, max_mentee_age: int) -> dict[str, Any]:
+    current = state.current
+    earlier = earlier_than(state.checkins, current) if current else []
+    options = [
+        {
+            "id": c.id,
+            "date": c.when.isoformat() if c.when else None,
+            "taken_at": c.taken_at.isoformat(),
+        }
+        for c in earlier
+    ]
+    payload: dict[str, Any] = {
+        "today": current.when.isoformat() if current and current.when else None,
+        "checkins": options,
+        "baseline": None,
+        "result": None,
+    }
+    if not earlier or state.squad is None:
+        return payload
+    chosen = next((c for c in earlier if c.id == state.baseline_id), earlier[0])
+    payload["baseline"] = chosen.id
+    between = [c.squad for c in earlier if sort_key(c) > sort_key(chosen)]
+    payload["result"] = compare(
+        chosen.squad, state.squad, between=between, max_mentee_age=max_mentee_age
+    )
+    return payload
+
+
+def _asset(name: str) -> bytes:
+    return resources.files("fm_mentor_opt").joinpath(name).read_bytes()
+
+
+def read_save_copy(src: Path) -> Squad:
+    """Read from a temporary copy so a save FM is writing to is never touched or locked."""
+    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+        copy = Path(tmp) / "save.fm"
+        shutil.copyfile(src, copy)
+        return load_save(copy)
+
+
+def settings_from(body: dict[str, Any]) -> dict[str, int]:
+    settings = {}
+    for key, (lo, hi) in LIMITS.items():
+        if key in body:
+            value = int(body[key])
+            if not lo <= value <= hi:
+                raise ValueError(f"{key.replace('_', ' ')} must be between {lo} and {hi}.")
+            settings[key] = value
+    return settings
+
+
+def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        server_version = f"fm-mentor-opt/{__version__}"
+
+        def log_message(self, *args: Any) -> None:  # keep the console quiet
+            pass
+
+        # ------------------------------------------------------------ helpers
+        def _send(self, status: int, body: bytes, content_type: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, payload: Any, status: int = 200) -> None:
+            self._send(status, json.dumps(payload).encode(), "application/json")
+
+        def _error(self, message: str, status: int = 400) -> None:
+            self._json({"error": message}, status)
+
+        def _body_json(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(length) or b"{}") if length else {}
+
+        def _analysis(self, settings: dict[str, int] | None = None) -> None:
+            with state.lock:
+                squad = state.squad
+                if squad is None:
+                    return self._error("Open a save first.", HTTPStatus.CONFLICT)
+                report = build_report(squad, **(settings or {}))
+                report["source"] = state.source
+                report["reloadable"] = state.source_path is not None
+                report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
+            self._json(report)
+
+        def _load(
+            self,
+            loader,
+            source: str,
+            settings: dict[str, int],
+            demo: bool = False,
+            path: Path | None = None,
+            keep_baseline: bool = False,
+        ) -> None:
+            mtime = (
+                path.stat().st_mtime if path else None
+            )  # before reading, so we don't miss a save
+            try:
+                squad = loader()
+            except ValueError as exc:
+                return self._error(str(exc))
+            except Exception as exc:  # noqa: BLE001 - shown to the user, not swallowed
+                return self._error(
+                    "Couldn't read this save. If FM27 was just patched, the save reader may "
+                    f"need an update. Details: {type(exc).__name__}: {exc}",
+                    HTTPStatus.UNPROCESSABLE_ENTITY,
+                )
+            with state.lock:
+                baseline = state.baseline_id if keep_baseline else None
+                state.squad, state.source, state.baseline_id = squad, source, baseline
+                state.source_path, state.loaded_mtime = path, mtime
+                if demo:
+                    state.checkins = demo_checkins(squad)
+                    state.current = state.checkins[-1]
+                else:
+                    try:
+                        state.current = state.history.record(squad, source)
+                        state.checkins = state.history.all(squad.club_name, source=source)
+                    except OSError:  # can't write the history folder: still show the plan
+                        state.current, state.checkins = None, []
+            self._analysis(settings)
+
+        # ------------------------------------------------------------ routes
+        def do_GET(self) -> None:  # noqa: N802
+            state.lifecycle.ping()
+            if self.path in ("/", "/index.html"):
+                return self._send(200, _asset("static/index.html"), "text/html; charset=utf-8")
+            if self.path == "/api/save-status":
+                with state.lock:
+                    return self._json(save_status(state))
+            if self.path == "/api/saves":
+                return self._saves()
+            self._error("Not found", HTTPStatus.NOT_FOUND)
+
+        def _saves(self) -> None:
+            folders = state.settings.extra_folders
+            self._json(
+                {
+                    "saves": find_saves(extra_folders=folders),
+                    "folders": folders,
+                    "version": __version__,
+                }
+            )
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path == "/api/bye":  # the page is closing (or reloading)
+                state.lifecycle.bye()
+                return self._json({"ok": True})
+            state.lifecycle.ping()
+            if self.path == "/api/ping":
+                return self._json({"ok": True})
+            try:
+                if self.path == "/api/upload":
+                    return self._upload()
+                body = self._body_json()
+                settings = settings_from(body)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return self._error(str(exc))
+
+            if self.path == "/api/folders":
+                try:
+                    folder = folder_from_input(str(body.get("path", "")))
+                except ValueError as exc:
+                    return self._error(str(exc))
+                state.settings.add_folder(folder)
+                return self._saves()
+            if self.path == "/api/folders/remove":
+                state.settings.remove_folder(str(body.get("path", "")))
+                return self._saves()
+            if self.path == "/api/open":
+                path = Path(str(body.get("path", "")))
+                if path.suffix.lower() != ".fm" or not path.is_file():
+                    return self._error("That file isn't an FM save (.fm) or no longer exists.")
+                return self._load(lambda: read_save_copy(path), path.name, settings, path=path)
+            if self.path == "/api/reload":
+                with state.lock:
+                    path, source = state.source_path, state.source
+                if path is None:
+                    return self._error(
+                        "This save can't be reloaded. Pick it from the list instead."
+                    )
+                if not path.is_file():
+                    return self._error("The save file has been moved or deleted.")
+                return self._load(
+                    lambda: read_save_copy(path), source, settings, path=path, keep_baseline=True
+                )
+            if self.path == "/api/demo":
+                demo = Path(str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json")))
+                return self._load(lambda: load_json(demo), "Sample squad", settings, demo=True)
+            if self.path == "/api/analyze":
+                if "baseline" in body:
+                    with state.lock:
+                        state.baseline_id = str(body["baseline"])
+                return self._analysis(settings)
+            self._error("Not found", HTTPStatus.NOT_FOUND)
+
+        def _upload(self) -> None:
+            name = Path(unquote(self.headers.get("X-Filename", "upload.fm"))).name
+            length = int(self.headers.get("Content-Length") or 0)
+            if not name.lower().endswith(".fm"):
+                return self._error("Drop an FM save file (it ends in .fm).")
+            if not 0 < length <= MAX_UPLOAD:
+                return self._error("That file is empty or too large to be a save.")
+            with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+                dest = Path(tmp) / "save.fm"
+                with dest.open("wb") as f:
+                    remaining = length
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 1 << 20))
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                self._load(lambda: load_save(dest), name, {})
+
+    return Handler
+
+
+def _free_port(preferred: int) -> int:
+    for port in range(preferred, preferred + 50):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) != 0:
+                return port
+    return 0
+
+
+def create_server(
+    port: int = 8765, history_dir: Path | None = None, settings_path: Path | None = None
+) -> tuple[ThreadingHTTPServer, AppState]:
+    root = app_data_dir()
+    if history_dir is not None and settings_path is None:
+        settings_path = history_dir.parent / "settings.json"  # tests: keep everything together
+    state = AppState(
+        History(history_dir or root / "history"), Settings(settings_path or root / "settings.json")
+    )
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", _free_port(port) if port else 0), make_handler(state)
+    )
+    return server, state

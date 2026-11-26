@@ -1,0 +1,42 @@
+[project]
+name = "fm-mentor-opt"
+version = "0.1.0"
+description = "Football Manager 27 mentoring-group optimizer: audits squad personalities and builds better mentoring groups from your save."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "fmsave>=0.14",
+    "pydantic>=2.6",
+    "pywebview>=5.4; sys_platform == 'win32'",  # native app window on Windows
+]
+
+[project.scripts]
+fm-mentor-opt = "fm_mentor_opt.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fm_mentor_opt = ["static/*", "data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

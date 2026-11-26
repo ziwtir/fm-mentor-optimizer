@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mentoring Optimizer for FM27</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Ccircle cx='7' cy='8' r='4.5' fill='%2317202b'/%3E%3Ccircle cx='18' cy='16' r='3.5' fill='none' stroke='%2317202b' stroke-width='2'/%3E%3Ccircle cx='9' cy='20' r='3.5' fill='none' stroke='%2317202b' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root {
+  --chalk: #eef1ec;
+  --panel: #e1e6df;
+  --line: #c3cbc2;
+  --ink: #17202b;
+  --slate: #56616c;
+  --pitch: #2b6a4b;
+  --pitch-soft: #b9d6c4;
+  --red: #c42f3a;
+  --yellow: #e0ac2e;
+
+  --display: "Bahnschrift Condensed", "Bahnschrift SemiCondensed", "DIN Condensed",
+    "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif;
+  --text: "Bahnschrift", "DIN Alternate", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  --s-1: 0.8125rem;  /* 13 */
+  --s0: 1rem;        /* 16 */
+  --s1: 1.25rem;     /* 20 */
+  --s2: 1.5625rem;   /* 25 */
+  --s3: 1.9375rem;   /* 31 */
+  --s5: 3.8125rem;   /* 61 */
+}
+
+* { box-sizing: border-box; }
+html { background: var(--chalk); color: var(--ink); }
+body {
+  margin: 0;
+  font: 400 var(--s0)/1.5 var(--text);
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible { outline: 3px solid var(--pitch); outline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 0; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-stretch: condensed; font-size: var(--s1); font-weight: 600; }
+.brand svg { flex: none; }
+.btn { white-space: nowrap; }
+.btn[disabled] { opacity: 0.6; cursor: progress; }
+.actions { display: flex; gap: 10px; }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20;
+  background: var(--ink); color: var(--chalk); padding: 10px 18px; border-radius: 999px;
+  font-size: var(--s-1); box-shadow: 0 6px 24px rgba(23, 32, 43, 0.25);
+}
+#toast.error { background: var(--red); }
+.brand small { font-family: var(--text); font-stretch: normal; font-size: var(--s-1); font-weight: 400; color: var(--slate); }
+
+.btn {
+  border: 1.5px solid var(--ink); background: var(--ink); color: var(--chalk);
+  padding: 8px 16px; border-radius: 999px; cursor: pointer; font-weight: 600;
+}
+.btn:hover { background: #26323f; }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.ghost:hover { background: var(--panel); }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--pitch); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-weight: 600; }
+
+h1, h2 { font-family: var(--display); font-stretch: condensed; font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: -0.005em; }
+h2 { font-size: var(--s3); }
+.lede { color: var(--slate); max-width: 62ch; margin: 8px 0 0; }
+
+/* ---------- picker ---------- */
+#picker { padding: 64px 0 80px; }
+#picker h1 { font-size: var(--s5); max-width: 15ch; }
+.intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 56px; align-items: center; }
+.preview { margin: 0; transform: rotate(-1.2deg); }
+.preview .group { box-shadow: 0 1px 0 var(--line); }
+.preview figcaption { margin-top: 14px; font-size: var(--s-1); color: var(--slate); max-width: 48ch; transform: rotate(1.2deg); }
+.saves { margin-top: 48px; border-top: 2px solid var(--ink); }
+.save {
+  display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 24px; align-items: baseline;
+  width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line);
+  padding: 14px 4px; cursor: pointer;
+}
+.save:hover { background: var(--panel); }
+.save .name { font-family: var(--display); font-stretch: condensed; font-size: var(--s1); font-weight: 600; overflow-wrap: anywhere; }
+.save .meta { color: var(--slate); font-size: var(--s-1); white-space: nowrap; }
+.save .open { font-weight: 600; color: var(--pitch); font-size: var(--s-1); }
+.save.backup .name { color: var(--slate); font-weight: 400; }
+.folders { margin: 10px 0 0; font-size: var(--s-1); color: var(--slate); }
+.folders .linkbtn { font-weight: 400; margin-left: 4px; }
+.add-folder { margin-top: 22px; max-width: 760px; padding: 16px 18px; background: var(--panel); border-radius: 4px; }
+.add-folder label { display: block; font-weight: 600; margin-bottom: 8px; }
+.add-folder .field { display: flex; gap: 12px; }
+.add-folder input {
+  flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--chalk);
+  border: 1.5px solid var(--line); border-radius: 4px; padding: 8px 10px;
+}
+.add-folder input:focus { border-color: var(--pitch); outline: none; box-shadow: 0 0 0 3px var(--pitch-soft); }
+.add-folder p { margin: 10px 0 0; font-size: var(--s-1); color: var(--slate); }
+.empty { padding: 20px 4px; color: var(--slate); border-bottom: 1px solid var(--line); }
+.alt { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; margin-top: 24px; color: var(--slate); }
+
+#drop {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+  background: rgba(238, 241, 236, 0.92); border: 4px dashed var(--pitch);
+  font-family: var(--display); font-stretch: condensed; font-size: var(--s3); font-weight: 700;
+}
+
+/* ---------- loading & errors ---------- */
+#loading { padding: 96px 0; }
+#loading p { margin: 0 0 16px; font-size: var(--s1); }
+.meter { height: 4px; max-width: 420px; background: var(--panel); overflow: hidden; }
+.meter::after { content: ""; display: block; height: 100%; width: 35%; background: var(--pitch); animation: slide 1.1s ease-in-out infinite alternate; }
+@keyframes slide { from { transform: translateX(-10%); } to { transform: translateX(200%); } }
+.error { margin-top: 24px; padding: 14px 16px; border-left: 4px solid var(--red); background: #f6e3e3; max-width: 720px; }
+
+/* ---------- results ---------- */
+.masthead { padding: 48px 0 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 40px; align-items: end; }
+.masthead h1 { font-size: clamp(2.6rem, 6vw, var(--s5)); }
+.source { color: var(--slate); font-size: var(--s-1); margin-top: 10px; }
+.summary { margin: 14px 0 0; font-size: var(--s1); max-width: 40ch; line-height: 1.35; }
+
+.compare { display: grid; gap: 18px; }
+.compare .row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 4px 14px; align-items: center; }
+.compare .label { font-size: var(--s-1); color: var(--slate); grid-column: 1 / -1; }
+.compare .who { font-size: var(--s-1); }
+.bar { position: relative; height: 22px; background: var(--panel); }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--slate); }
+.bar.best i { background: var(--pitch); }
+.bar b { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: var(--s-1); color: #fff; mix-blend-mode: normal; }
+.bar b.out { color: var(--ink); }
+
+.notes { margin: 0 0 24px; padding: 12px 16px; border-left: 4px solid var(--yellow); background: #f4ecd6; max-width: 820px; font-size: var(--s-1); }
+.notes p { margin: 0; }
+.notes p + p { margin-top: 6px; }
+
+.settings { padding: 16px 0; border-bottom: 1px solid var(--line); font-size: var(--s0); color: var(--slate); }
+.settings input {
+  width: 3.2ch; border: 0; border-bottom: 2px solid var(--pitch); background: transparent;
+  text-align: center; font-weight: 700; color: var(--ink); padding: 0 2px; -moz-appearance: textfield;
+}
+.settings input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.settings .busy { margin-left: 10px; color: var(--pitch); }
+
+section.block { padding: 44px 0 8px; }
+
+/* view switcher */
+.tabs { display: flex; gap: 28px; border-bottom: 2px solid var(--ink); }
+.tabs button {
+  background: none; border: 0; padding: 12px 0 10px; margin-bottom: -2px; cursor: pointer;
+  font-family: var(--display); font-stretch: condensed; font-size: var(--s1); font-weight: 600; color: var(--slate);
+  border-bottom: 4px solid transparent;
+}
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--pitch); }
+.tabs button small { font-family: var(--text); font-stretch: normal; font-size: var(--s-1); font-weight: 400; margin-left: 6px; }
+
+/* progress */
+.prog-verdict { font-size: var(--s1); line-height: 1.35; max-width: 46ch; padding-left: 14px; border-left: 4px solid var(--slate); margin: 0 0 28px; }
+.prog-verdict.good { border-color: var(--pitch); }
+.prog-verdict.bad { border-color: var(--red); }
+.baseline { color: var(--slate); margin: 0 0 20px; }
+.baseline select { font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 2px solid var(--pitch); padding: 0 2px; font-weight: 700; }
+.diverge { display: grid; gap: 10px; max-width: 840px; margin-bottom: 36px; }
+.diverge .lab { font-size: var(--s-1); color: var(--slate); }
+.drow { display: grid; grid-template-columns: 12rem 1fr 9rem; gap: 6px 16px; align-items: center; }
+.diverge .axis { position: relative; height: 22px; background: var(--panel); }
+.diverge .axis::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+.diverge .axis i { position: absolute; top: 0; bottom: 0; background: var(--pitch); }
+.diverge .axis i.neg { background: var(--red); }
+.diverge .val { font-weight: 700; white-space: nowrap; }
+.diverge .val.up { color: var(--pitch); }
+.diverge .val.down { color: var(--red); }
+.member.change { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) 8.6rem; }
+.member.change .num { white-space: nowrap; }
+.track .after { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--pitch); }
+.track .after.neg { background: var(--red); }
+.track .moved { position: absolute; top: 50%; height: 4px; margin-top: -2px; background: var(--pitch-soft); }
+.track .moved.neg { background: #ecc0c3; }
+.traits { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--s-1); font-weight: 600; }
+.traits span.none { color: var(--slate); font-weight: 400; }
+.traits span.up { color: var(--pitch); }
+.traits span.down { color: var(--red); }
+.num.down { color: var(--red); }
+.mentored-by { font-size: var(--s-1); color: var(--slate); text-align: right; display: flex; align-items: center; gap: 7px; justify-content: flex-end; }
+.first-checkin { max-width: 62ch; padding: 18px 20px; background: var(--panel); border-radius: 4px; }
+.first-checkin p { margin: 0; }
+.first-checkin p + p { margin-top: 8px; color: var(--slate); }
+.fineprint { color: var(--slate); font-size: var(--s-1); max-width: 80ch; margin-top: 14px; }
+.block-head { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; margin-bottom: 18px; }
+.block-head p { margin: 0; color: var(--slate); max-width: 64ch; }
+
+/* keep-out */
+.keepout { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.ko { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; padding: 12px 14px; background: var(--panel); border-radius: 4px; }
+.ko .card-icon { grid-row: span 2; margin-top: 4px; }
+.ko .who { font-family: var(--display); font-stretch: condensed; font-weight: 600; font-size: var(--s1); }
+.ko .who span { font-family: var(--text); font-stretch: normal; font-weight: 400; font-size: var(--s-1); color: var(--slate); margin-left: 6px; }
+.ko .why { font-size: var(--s-1); color: var(--slate); }
+.card-icon { display: inline-block; width: 11px; height: 15px; border-radius: 2px; transform: rotate(-9deg); flex: none; }
+.card-icon.red { background: var(--red); }
+.card-icon.yellow { background: var(--yellow); }
+
+/* groups */
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 20px; align-items: start; }
+.group { background: var(--panel); border-radius: 4px; padding: 16px 18px 12px; }
+.group header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.group h3 { margin: 0; font-family: var(--display); font-stretch: condensed; font-size: var(--s2); font-weight: 700; }
+.plan-changes { margin: -4px 0 18px; font-weight: 600; }
+.plan-changes span { color: var(--pitch); }
+.group-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.set-up { font-size: var(--s-1); font-weight: 600; color: var(--pitch); border: 1.5px solid var(--pitch); border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.group.already { box-shadow: inset 4px 0 0 var(--pitch); }
+.member .nm small .new { color: var(--ink); font-weight: 600; }
+.rating { font-weight: 600; text-align: right; white-space: nowrap; cursor: help; }
+.rating i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--pitch); vertical-align: 1px; }
+.rating.r1 i { background: var(--pitch); } .rating.r2 i { background: #4f8a6c; } .rating.r3 i { background: #86ae98; } .rating.r4 i { background: var(--line); }
+
+.member { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(120px, 1fr) 6.4rem; gap: 14px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.member:last-child { border-bottom: 0; }
+.member .nm { min-width: 0; }
+.member .nm > div:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 8px; }
+.member .nm small { display: block; color: var(--slate); font-size: var(--s-1); }
+.member.mentor .nm > div:first-child { font-family: var(--display); font-stretch: condensed; font-size: var(--s1); font-weight: 700; }
+.member .num { text-align: right; font-weight: 700; cursor: help; }
+.member .num small { display: block; font-weight: 400; color: var(--slate); font-size: var(--s-1); }
+.member .num.flat { color: var(--slate); font-weight: 600; }
+.member .num.up { color: var(--pitch); }
+.member .num.down { color: var(--red); }
+.role-tag { font-size: var(--s-1); color: var(--slate); }
+
+/* the lift track: 1..20 personality scale */
+.track { position: relative; height: 18px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--line); }
+.track .tick { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--ink); }
+.track .lift { position: absolute; top: 50%; height: 6px; margin-top: -3px; background: var(--pitch); transform-origin: left center; }
+.track .lift.neg { background: var(--red); transform-origin: right center; }
+.track .dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--chalk); border: 2.5px solid var(--ink); }
+.track .mentor-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+.scale-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--s-1); color: var(--slate); margin-top: 10px; }
+.scale-key span { display: inline-flex; align-items: center; gap: 6px; }
+.k-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: var(--chalk); }
+.k-lift { width: 18px; height: 6px; background: var(--pitch); }
+.k-tick { width: 2px; height: 12px; background: var(--ink); }
+
+.revealed .lift { animation: grow 650ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* current groups + unplaced */
+.current { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.cg { padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; }
+.cg h3 { margin: 0 0 6px; font-family: var(--display); font-stretch: condensed; font-size: var(--s1); }
+.cg ul { list-style: none; margin: 0; padding: 0; font-size: var(--s-1); }
+.cg li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.cg .verdict { margin-top: 8px; font-size: var(--s-1); color: var(--slate); }
+.plain { color: var(--slate); margin: 0; }
+
+/* squad table */
+details.squad { margin: 44px 0 0; border-top: 2px solid var(--ink); }
+details.squad summary { cursor: pointer; padding: 16px 0; font-family: var(--display); font-stretch: condensed; font-size: var(--s2); font-weight: 700; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: var(--s-1); }
+th { text-align: left; font-weight: 600; color: var(--slate); border-bottom: 1px solid var(--ink); padding: 0; }
+th button { background: none; border: 0; padding: 8px 0; cursor: pointer; font-weight: 600; color: inherit; white-space: nowrap; }
+th[aria-sort] button { color: var(--ink); }
+th, td { padding-left: 14px; padding-right: 14px; }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+td { padding-top: 7px; padding-bottom: 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.n, th.n { text-align: right; }
+tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--red); padding-left: 10px; }
+
+footer { margin-top: 72px; padding: 24px 0 48px; border-top: 1px solid var(--line); color: var(--slate); font-size: var(--s-1); }
+footer p { margin: 0 0 6px; max-width: 80ch; }
+
+@media (max-width: 760px) {
+  .wrap { padding: 0 18px; }
+  .brand small { display: none; }
+  #picker { padding-top: 40px; }
+  #picker h1 { font-size: 2.6rem; }
+  .intro { grid-template-columns: 1fr; gap: 32px; }
+  .preview { transform: none; }
+  .preview figcaption { transform: none; }
+  .save { grid-template-columns: 1fr auto; gap: 4px 16px; }
+  .save .meta.size { display: none; }
+  .save .open { grid-column: 2; grid-row: 1; }
+  .masthead { grid-template-columns: 1fr; gap: 28px; }
+  .member, .member.change { grid-template-columns: minmax(0, 1fr) 6.6rem; }
+  .member.change .traits { grid-column: 1 / -1; grid-row: 2; }
+  .member.change .num { white-space: normal; }
+  .drow { grid-template-columns: 1fr auto; }
+  .drow .axis { grid-column: 1 / -1; grid-row: 2; }
+  .member .track { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .revealed .lift, .meter::after { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+        <circle cx="7" cy="8" r="4.5" fill="#17202b"/>
+        <circle cx="18" cy="16" r="3.5" fill="none" stroke="#17202b" stroke-width="2"/>
+        <circle cx="9" cy="20" r="3.5" fill="none" stroke="#17202b" stroke-width="2"/>
+        <path d="M10.5 11 15.5 13.5M8 12.5 8.8 16.5" stroke="#2b6a4b" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      Mentoring Optimizer <small>for Football Manager 27</small>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="reload" hidden title="Read the latest version of this save">Reload save</button>
+      <button class="btn ghost" id="change" hidden>Change save</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- 1. Choose a save -->
+    <section id="picker">
+      <div class="intro">
+        <div>
+          <h1>Build better mentoring groups from your save</h1>
+          <p class="lede">Pick a career save. The app reads a copy, so your save file is never changed, and nothing leaves your computer.</p>
+        </div>
+        <figure class="preview" aria-label="Example of a recommended group">
+          <article class="group">
+            <header><h3>Group 1</h3><div class="rating r1"><i></i>Excellent role models</div></header>
+            <div class="member mentor"><div class="nm"><div>Marco Vell</div><small>Mentor, 31, Midfielder</small></div>
+              <div class="track"><span class="mentor-dot" style="left:86%"></span></div><div class="num"><small>Personality</small>17.4</div></div>
+            <div class="member mentee"><div class="nm"><div>Theo Marin</div><small>Mentee, 17, Midfielder</small></div>
+              <div class="track"><span class="lift" style="left:52%;width:31%"></span><span class="tick" style="left:83%"></span><span class="dot" style="left:52%"></span></div><div class="num up">Big boost</div></div>
+            <div class="member mentee"><div class="nm"><div>Matt Ilic</div><small>Mentee, 19, Midfielder</small></div>
+              <div class="track"><span class="lift" style="left:44%;width:39%"></span><span class="tick" style="left:83%"></span><span class="dot" style="left:44%"></span></div><div class="num up">Big boost</div></div>
+          </article>
+          <figcaption>Each youngster is paired with a senior player who has a better personality than them. The green bar shows how much they could improve.</figcaption>
+        </figure>
+      </div>
+      <div class="saves" id="saves" aria-live="polite"><div class="empty">Looking for your saves…</div></div>
+      <p class="folders" id="folders" hidden></p>
+      <div class="alt">
+        <span>Save somewhere else? <button class="linkbtn" id="add-folder-btn">Add its folder</button> so the app can find it and keep it up to date.</span>
+        <button class="linkbtn" id="demo">Try it with a sample squad</button>
+      </div>
+      <form class="add-folder" id="add-folder" hidden>
+        <label for="folder-path">Folder your save is in</label>
+        <div class="field">
+          <input id="folder-path" type="text" placeholder="D:\Football Manager saves" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Add folder</button>
+        </div>
+        <p>In File Explorer, open the folder, click the address bar and copy it. Pasting the full path of the save file works too. The app remembers it.</p>
+      </form>
+      <div class="error" id="pick-error" role="alert" hidden></div>
+    </section>
+
+    <!-- 2. Reading -->
+    <section id="loading" hidden>
+      <p id="loading-text">Reading your save…</p>
+      <div class="meter" aria-hidden="true"></div>
+    </section>
+
+    <!-- 3. Results -->
+    <section id="results" hidden>
+      <div class="masthead">
+        <div>
+          <h1 id="club"></h1>
+          <p class="summary" id="summary"></p>
+          <p class="source" id="source"></p>
+        </div>
+        <div class="compare" id="compare"></div>
+      </div>
+
+      <div class="notes" id="notes" hidden></div>
+
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view">Mentoring plan</button>
+        <button role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view">Progress<small id="tab-progress-note"></small></button>
+      </div>
+
+      <div id="plan-view" role="tabpanel" aria-labelledby="tab-plan">
+      <form class="settings" id="settings" onsubmit="return false">
+        Treat players aged <input id="max_mentee_age" type="number" min="15" max="25" inputmode="numeric" aria-label="Oldest age to count as a mentee"> and under as mentees,
+        <input id="min_mentor_age" type="number" min="18" max="35" inputmode="numeric" aria-label="Youngest age to count as a mentor"> and over as possible mentors.
+        Groups have three players, as in FM27.
+        <span class="busy" id="busy" hidden>Updating…</span>
+      </form>
+
+      <section class="block" id="keepout-block">
+        <div class="block-head">
+          <h2>Keep out of mentoring</h2>
+          <p>Influential players whose habits would rub off on your youngsters. Leave them out of every group.</p>
+        </div>
+        <div class="keepout" id="keepout"></div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Recommended groups</h2>
+          <p>Young players pick up the personality of the senior players they're grouped with. Recreate these groups in the game's mentoring screen.</p>
+        </div>
+        <p class="plan-changes" id="plan-changes" hidden></p>
+        <div class="groups" id="groups"></div>
+        <div class="scale-key" aria-hidden="true">
+          <span><i class="k-dot"></i>Their personality now</span>
+          <span><i class="k-lift"></i>How much this group could improve it</span>
+          <span>Personality is rated 1–20, like FM attributes. Hover over any rating for the exact numbers.</span>
+        </div>
+      </section>
+
+      <section class="block" id="unplaced-block">
+        <div class="block-head">
+          <h2>Left out</h2>
+          <p>Young players no group would improve, usually because their personality is already as good as the mentors on offer.</p>
+        </div>
+        <p class="plain" id="unplaced"></p>
+      </section>
+
+      <section class="block" id="current-block">
+        <div class="block-head">
+          <h2>Your groups right now</h2>
+          <p>As they are set up in this save.</p>
+        </div>
+        <div class="current" id="current"></div>
+      </section>
+
+      <details class="squad">
+        <summary id="squad-title">Whole squad</summary>
+        <div class="table-scroll"><table id="squad"></table></div>
+      </details>
+      </div>
+
+      <div id="progress-view" role="tabpanel" aria-labelledby="tab-progress" hidden>
+        <section class="block">
+          <div class="block-head">
+            <h2>How mentoring is going</h2>
+            <p id="prog-sub"></p>
+          </div>
+          <div id="prog-body"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>How it works: personality is scored 1–20 from Determination, Professionalism, Ambition, Pressure, Temperament and Sportsmanship, with a penalty for Controversy. Influence comes from age, squad status, reputation, Leadership and time at the club. Sports Interactive doesn't publish the mentoring formula, so these weights are informed estimates.</p>
+    <p>Saves are read with the open-source fmsave library. Not affiliated with Sports Interactive or SEGA. <span id="version"></span></p>
+  </footer>
+</div>
+
+<div id="drop" hidden>Drop to read this save</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const UNIT = { GK: "Goalkeeper", DEF: "Defender", MID: "Midfielder", ATT: "Attacker" };
+const fmt = (n, d = 1) => (n == null ? "–" : Number(n).toFixed(d));
+const signed = (n) => (n == null ? "–" : (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1));
+const pos = (q) => ((Math.min(20, Math.max(1, q)) - 1) / 19) * 100;
+let report = null;
+
+function show(view) {
+  for (const id of ["picker", "loading", "results"]) $(id).hidden = id !== view;
+  $("change").hidden = view !== "results";
+  $("reload").hidden = view !== "results" || !(report && report.reloadable);
+  window.scrollTo(0, 0);
+}
+
+function when(iso) {
+  const d = new Date(iso), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  return d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+async function api(path, body, headers) {
+  const res = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: headers || { "Content-Type": "application/json" },
+    body: body instanceof File ? body : body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({ error: "The app stopped responding. Is its window still open?" }));
+  if (!res.ok || data.error) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+/* ---------------- picker ---------------- */
+async function listSaves() {
+  try {
+    renderSaves(await api("/api/saves"));
+  } catch (e) {
+    $("saves").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function renderSaves({ saves, folders, version }) {
+    $("version").textContent = `Version ${version}.`;
+    $("folders").hidden = !folders.length;
+    $("folders").innerHTML = folders.length ? "Also looking in " + folders.map((f) =>
+      `<span>${esc(f)} <button class="linkbtn" data-remove="${esc(f)}">Remove</button></span>`).join(", ") : "";
+    $("folders").querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () =>
+      renderSaves(await api("/api/folders/remove", { path: b.dataset.remove }))));
+    if (!saves.length) {
+      $("saves").innerHTML = `<div class="empty">No FM saves found. If you keep your saves somewhere else, add that folder below.</div>`;
+      return;
+    }
+    $("saves").innerHTML = saves.slice(0, 12).map((s, i) => `
+      <button class="save${s.is_backup ? " backup" : ""}" data-i="${i}">
+        <span class="name">${esc(s.name)}</span>
+        <span class="meta">${esc(s.game)}</span>
+        <span class="meta size">${fmt(s.size_mb, 0)} MB</span>
+        <span class="meta">${esc(when(s.modified))}</span>
+        <span class="open">Analyse</span>
+      </button>`).join("");
+    $("saves").querySelectorAll(".save").forEach((b) =>
+      b.addEventListener("click", () => openSave(saves[b.dataset.i])));
+}
+
+$("add-folder-btn").onclick = () => { $("add-folder").hidden = false; $("folder-path").focus(); };
+$("add-folder").onsubmit = async (e) => {
+  e.preventDefault();
+  $("pick-error").hidden = true;
+  try {
+    renderSaves(await api("/api/folders", { path: $("folder-path").value }));
+    $("folder-path").value = "";
+    $("add-folder").hidden = true;
+    toast("Folder added. Its saves are now in the list.");
+  } catch (err) {
+    $("pick-error").textContent = err.message;
+    $("pick-error").hidden = false;
+  }
+};
+
+async function load(label, request) {
+  $("pick-error").hidden = true;
+  $("loading-text").textContent = label;
+  show("loading");
+  try {
+    report = await request();
+    setView("plan");
+    render(true);
+    show("results");
+  } catch (e) {
+    show("picker");
+    $("pick-error").textContent = e.message;
+    $("pick-error").hidden = false;
+  }
+}
+
+const openSave = (s) => load(`Reading “${s.name}”. Long careers take a few seconds.`, () => api("/api/open", { path: s.path }));
+const openFile = (f) => {
+  if (!f.name.toLowerCase().endsWith(".fm")) {
+    $("pick-error").textContent = "That isn't an FM save. Save files end in .fm.";
+    $("pick-error").hidden = false;
+    return;
+  }
+  load(`Reading “${f.name.replace(/\.fm$/i, "")}”. Long careers take a few seconds.`,
+    () => api("/api/upload", f, { "X-Filename": encodeURIComponent(f.name).replace(/%20/g, " "), "Content-Type": "application/octet-stream" }));
+};
+
+$("demo").onclick = () => load("Loading the sample squad…", () => api("/api/demo", {}));
+$("change").onclick = () => { show("picker"); listSaves(); };
+
+let dragDepth = 0;
+addEventListener("dragenter", (e) => { e.preventDefault(); if (++dragDepth === 1) $("drop").hidden = false; });
+addEventListener("dragleave", () => { if (--dragDepth === 0) $("drop").hidden = true; });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; $("drop").hidden = true;
+  const f = e.dataTransfer.files[0];
+  if (f) openFile(f);
+});
+
+/* ---------------- settings ---------------- */
+let timer;
+for (const id of ["max_mentee_age", "min_mentor_age"]) {
+  $(id).addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const el = $(id);
+      if (!el.checkValidity() || el.value === "") return;
+      $("busy").hidden = false;
+      try {
+        report = await api("/api/analyze", {
+          max_mentee_age: +$("max_mentee_age").value,
+          min_mentor_age: +$("min_mentor_age").value,
+        });
+        render(false);
+      } catch (e) {
+        $("busy").textContent = e.message;
+        setTimeout(() => { $("busy").hidden = true; $("busy").textContent = "Updating…"; }, 2500);
+        return;
+      }
+      $("busy").hidden = true;
+    }, 350);
+  });
+}
+
+/* ---------------- results ---------------- */
+/* ---------------- views ---------------- */
+let view = "plan";
+function setView(v) {
+  view = v;
+  $("plan-view").hidden = v !== "plan";
+  $("progress-view").hidden = v !== "progress";
+  $("tab-plan").setAttribute("aria-selected", v === "plan");
+  $("tab-progress").setAttribute("aria-selected", v === "progress");
+}
+$("tab-plan").onclick = () => setView("plan");
+$("tab-progress").onclick = () => setView("progress");
+
+function render(animate) {
+  const r = report, c = r.counts;
+  $("club").textContent = r.club;
+  const flaggedText = c.flagged === 1 ? "1 shouldn’t be near them" : `${c.flagged} shouldn’t be near them`;
+  $("summary").textContent = `${c.players} first-team players. ${c.mentees} are young enough to mentor, ${c.mentors} would make good mentors, and ${c.flagged ? flaggedText : "nobody needs keeping away"}.`;
+  const lo = r.left_out || {}, skipped = [];
+  if (lo.other_teams) skipped.push(`${lo.other_teams} youth and reserve players`);
+  if (lo.loaned_out) skipped.push(`${lo.loaned_out} out on loan`);
+  $("source").textContent = (r.source ? `From ${r.source}. ` : "") + (skipped.length ? `Left out ${skipped.join(" and ")}, because FM only lets the first team take part.` : "");
+
+  for (const k of ["max_mentee_age", "min_mentor_age"]) $(k).value = r.settings[k];
+
+  // notes
+  $("notes").hidden = !r.notes.length;
+  $("notes").innerHTML = r.notes.map((n) => `<p>${esc(n)}</p>`).join("");
+
+  renderCompare(r);
+  renderKeepout(r);
+  renderGroups(r, animate);
+  renderCurrent(r);
+  renderSquad(r);
+  renderProgress(r);
+}
+
+function renderCompare(r) {
+  const cur = r.coverage.current, rec = r.coverage.recommended, total = Math.max(1, r.counts.mentees);
+  const bar = (n, best) => {
+    const pct = (n / total) * 100;
+    return `<div class="bar${best ? " best" : ""}"><i style="width:${pct}%"></i><b class="${pct < 22 ? "out" : ""}" style="${pct < 22 ? `left:calc(${pct}% + 8px)` : ""}">${n} of ${r.counts.mentees}</b></div>`;
+  };
+  const rows = [`<div class="row"><span class="label">Youngsters in a mentoring group</span>`];
+  if (cur) rows.push(`<span class="who">Your groups</span>${bar(cur.mentored, false)}`);
+  rows.push(`<span class="who">Recommended</span>${bar(rec.mentored, true)}</div>`);
+  const liftRow = `<div class="row"><span class="label">Effect on their personality, on average</span>
+      ${cur ? `<span class="who">Your groups</span><strong title="${signed(cur.avg_lift)} personality points on average">${boost(cur.avg_lift).word}</strong>` : ""}
+      <span class="who">Recommended</span><strong style="color:var(--pitch)" title="${signed(rec.avg_lift)} personality points on average">${boost(rec.avg_lift).word}</strong></div>`;
+  $("compare").innerHTML = rows.join("") + liftRow;
+}
+
+function renderKeepout(r) {
+  $("keepout-block").hidden = !r.flagged.length;
+  $("keepout").innerHTML = r.flagged.map((p) => `
+    <div class="ko">
+      <i class="card-icon red" aria-label="Red card"></i>
+      <div class="who">${esc(p.name)}<span>${p.age}, ${esc(UNIT[p.unit])}</span></div>
+      <div class="why">${esc(p.flags.map(plainFlag).join(". "))}.</div>
+    </div>`).join("");
+}
+
+// A personality around 10 is normal for a teenager. Only real warning signs get a yellow card.
+function seriousFlags(m) {
+  return m.flags.filter((f) => /low (determination|professionalism)|high controversy/.test(f)
+    || (f.startsWith("weak personality") && m.quality < 9));
+}
+
+// Plain words for casual players; exact numbers stay in the hover text.
+function boost(lift) {
+  if (lift == null) return { word: "–", cls: "flat" };
+  if (lift >= 5) return { word: "Big boost", cls: "up" };
+  if (lift >= 3) return { word: "Good boost", cls: "up" };
+  if (lift >= 1) return { word: "Small boost", cls: "up" };
+  if (lift > -1) return { word: "Little change", cls: "flat" };
+  return { word: "Held back", cls: "down" };
+}
+
+function ratingTag(level) {
+  const [word, r] = level >= 16 ? ["Excellent role models", 1] : level >= 14.5 ? ["Strong role models", 2]
+    : level >= 13 ? ["Good role models", 3] : ["Decent role models", 4];
+  return `<div class="rating r${r}" title="The group's personality level is ${fmt(level)} out of 20, weighted towards its most influential players."><i></i>${word}</div>`;
+}
+
+function plainFlag(f) {
+  return f
+    .replace(/weak personality \(([\d.]+)\/20\)/, "Weak personality overall ($1 of 20)")
+    .replace(/low determination \((\d+)\)/, "Determination $1")
+    .replace(/low professionalism \((\d+)\)/, "Professionalism $1")
+    .replace(/high controversy \((\d+)\)/, "Controversy $1, stirs up the dressing room")
+    .replace(/hidden personality not readable.*/, "Hidden personality couldn’t be read");
+}
+
+function renderGroups(r, animate) {
+  if (!r.groups.length) {
+    $("groups").innerHTML = `<p class="plain">No groups to suggest. You need at least one senior player with a good personality and two young players in the first team. Try raising the mentee age or lowering the mentor age above.</p>`;
+    return;
+  }
+  const hasCurrent = r.current_groups.length > 0;
+  const done = r.groups.filter((g) => g.already).length, todo = r.groups.length - done;
+  $("plan-changes").hidden = !hasCurrent;
+  $("plan-changes").innerHTML = !hasCurrent ? "" : todo === 0
+    ? `<span>All ${done} groups are already set up in your save.</span> Nothing to change.`
+    : done === 0
+      ? `None of these groups are set up yet. Create all ${todo} in the game's mentoring screen.`
+      : `<span>${done} of ${r.groups.length} groups are already set up in your save.</span> Only ${todo === 1 ? "one needs" : `${todo} need`} changing.`;
+  let row = 0;
+  $("groups").innerHTML = r.groups.map((g, gi) => {
+    const sig = pos(g.signal);
+    // Only point out moves when part of this group already exists in the save.
+    const partial = hasCurrent && !g.already && g.members.some((m) => m.stays);
+    const members = g.members.map((m) => {
+      const isMentor = m.role === "mentor";
+      const serious = isMentor ? [] : seriousFlags(m);
+      const warn = serious.length > 0;
+      let track;
+      if (isMentor) {
+        track = `<div class="track"><span class="mentor-dot" style="left:${pos(m.quality)}%" title="Personality ${fmt(m.quality)}"></span></div>`;
+      } else {
+        const a = pos(m.quality), neg = m.lift < 0;
+        track = `<div class="track" title="Personality ${fmt(m.quality)} now. This group could take it towards ${fmt(g.signal)}.">
+          <span class="lift${neg ? " neg" : ""}" style="--i:${row++};left:${Math.min(a, sig)}%;width:${Math.abs(sig - a)}%"></span>
+          <span class="tick" style="left:${sig}%"></span>
+          <span class="dot" style="left:${a}%"></span></div>`;
+      }
+      return `<div class="member ${isMentor ? "mentor" : "mentee"}">
+        <div class="nm"><div>${warn ? `<i class="card-icon yellow" aria-label="Caution"></i>` : ""}${esc(m.name)}</div>
+          <small>${isMentor ? "Mentor" : "Mentee"}, ${m.age}, ${esc(UNIT[m.unit])}${warn ? `. ${esc(plainFlag(serious[0]))}` : ""}${partial && !m.stays ? `. <span class="new">Move into this group</span>` : ""}</small></div>
+        ${track}
+        ${isMentor
+          ? `<div class="num" title="Personality ${fmt(m.quality)} out of 20"><small>Personality</small>${fmt(m.quality)}</div>`
+          : `<div class="num ${boost(m.lift).cls}" title="${signed(m.lift)} personality points (${fmt(m.quality)} now, group level ${fmt(g.signal)})">${boost(m.lift).word}</div>`}
+      </div>`;
+    }).join("");
+    return `<article class="group${g.already ? " already" : ""}">
+      <header><h3>Group ${gi + 1}</h3><div class="group-tags">${g.already ? `<span class="set-up">Already set up</span>` : ""}${ratingTag(g.signal)}</div></header>
+      ${members}
+    </article>`;
+  }).join("");
+  const host = $("groups");
+  host.classList.remove("revealed");
+  if (animate) { void host.offsetWidth; host.classList.add("revealed"); }
+}
+
+function renderCurrent(r) {
+  $("current-block").hidden = !r.current_groups.length;
+  $("current").innerHTML = r.current_groups.map((g) => {
+    const bad = g.members.filter((m) => m.role === "flagged");
+    const items = g.members.map((m) => `<li>${m.role === "flagged" ? `<i class="card-icon red" aria-label="Red card"></i>` : ""}${esc(m.name)} <span class="role-tag">${m.age}</span></li>`).join("");
+    const verdict = bad.length
+      ? `Contains ${bad.length === 1 ? "a player" : `${bad.length} players`} to keep out.`
+      : g.members.length < 3 ? "Too small to count in game." : "No red flags.";
+    return `<div class="cg"><h3>${esc(g.label)}</h3><ul>${items}</ul><div class="verdict">${verdict}</div></div>`;
+  }).join("");
+
+  $("unplaced-block").hidden = !r.unplaced.length;
+  $("unplaced").textContent = r.unplaced.map((p) => `${p.name} (${p.age})`).join(", ");
+}
+
+/* squad table */
+const COLS = [
+  ["name", "Player", false], ["age", "Age", true], ["unit", "Position", false], ["role", "Role", false],
+  ["quality", "Personality", true], ["determination", "Determination", true],
+  ["professionalism", "Professionalism", true], ["ambition", "Ambition", true],
+  ["controversy", "Controversy", true], ["influence", "Influence", true],
+];
+const ROLE = { mentor: "Mentor", mentee: "Mentee", flagged: "Keep out", other: "–" };
+let sort = { key: "influence", dir: -1 };
+
+function renderSquad(r) {
+  $("squad-title").textContent = `Whole squad (${r.squad.length})`;
+  const rows = [...r.squad].sort((a, b) => {
+    const x = a[sort.key], y = b[sort.key];
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * sort.dir;
+  });
+  const head = COLS.map(([k, label, num]) =>
+    `<th class="${num ? "n" : ""}" ${sort.key === k ? `aria-sort="${sort.dir > 0 ? "ascending" : "descending"}"` : ""}><button data-k="${k}">${label}${sort.key === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("");
+  const body = rows.map((p) => `<tr class="${p.role === "flagged" ? "flagged" : ""}">
+    <td>${esc(p.name)}</td><td class="n">${p.age}</td><td>${esc(UNIT[p.unit])}</td><td>${ROLE[p.role]}</td>
+    <td class="n">${fmt(p.quality)}</td><td class="n">${p.determination}</td>
+    <td class="n">${p.professionalism ?? "–"}</td><td class="n">${p.ambition ?? "–"}</td>
+    <td class="n">${p.controversy ?? "–"}</td><td class="n">${Math.round(p.influence * 100)}%</td></tr>`).join("");
+  $("squad").innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body}</tbody>`;
+  $("squad").querySelectorAll("th button").forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.k;
+    sort = { key: k, dir: sort.key === k ? -sort.dir : (["name", "unit", "role"].includes(k) ? 1 : -1) };
+    renderSquad(report);
+    $("squad").querySelector(`th button[data-k="${k}"]`).focus();
+  }));
+}
+
+/* Let the app know this window is still open; it quits a little after the window closes. */
+const ping = () => fetch("/api/ping", { method: "POST" }).catch(() => {});
+setInterval(ping, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ping(); });
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye"));
+
+/* ---------------- reloading ---------------- */
+let toastTimer, reloading = false;
+function toast(message, isError) {
+  const el = $("toast");
+  el.textContent = message;
+  el.className = isError ? "error" : "";
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+
+async function reloadSave(automatic) {
+  if (reloading || !report || !report.reloadable) return;
+  reloading = true;
+  const btn = $("reload");
+  btn.disabled = true;
+  btn.textContent = "Reading save…";
+  try {
+    report = await api("/api/reload", { max_mentee_age: +$("max_mentee_age").value, min_mentor_age: +$("min_mentor_age").value });
+    render(false);
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    toast(automatic ? `FM saved your career, so the app updated at ${time}` : `Updated from your latest save at ${time}`);
+  } catch (e) {
+    // FM may still be writing: an automatic reload just tries again on the next check.
+    if (!automatic) toast(e.message, true);
+  } finally {
+    reloading = false;
+    btn.disabled = false;
+    btn.textContent = "Reload save";
+  }
+}
+$("reload").onclick = () => reloadSave(false);
+
+setInterval(async () => {
+  if ($("results").hidden || !report || !report.reloadable || reloading || document.hidden) return;
+  try {
+    const status = await api("/api/save-status");
+    if (status.changed) reloadSave(true);
+  } catch { /* the app is closing */ }
+}, 5000);
+
+/* ---------------- progress ---------------- */
+const dateText = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "an earlier check-in";
+const shortDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "short" }) : "";
+
+function changeWord(c) {
+  if (c >= 1.5) return { word: "Improved a lot", cls: "up" };
+  if (c >= 0.5) return { word: "Improved", cls: "up" };
+  if (c > -0.5) return { word: "About the same", cls: "flat" };
+  if (c > -1.5) return { word: "Slipped", cls: "down" };
+  return { word: "Slipped a lot", cls: "down" };
+}
+
+function changeRow(y) {
+  const w = changeWord(y.change);
+  const traits = y.changes.map((c) => `<span class="${c.better ? "up" : "down"}">${esc(c.trait)} ${c.before}→${c.after}</span>`).join("");
+  return `<div class="member change">
+    <div class="nm"><div>${esc(y.name)}</div><small>${y.age}, ${esc(UNIT[y.unit])}${y.months ? `. In this group ${y.months[0]} of ${y.months[1]} months` : ""}</small></div>
+    <div class="traits">${traits || `<span class="none">No changes</span>`}</div>
+    <div class="num ${w.cls}" title="Personality ${fmt(y.before)} then, ${fmt(y.after)} now (${signed(y.change)})">${w.word}</div>
+  </div>`;
+}
+
+function renderProgress(r) {
+  const pr = r.progress || {}, res = pr.result;
+  $("tab-progress-note").textContent = res && res.from ? `since ${shortDate(res.from)}` : "";
+  if (!res) {
+    $("prog-sub").textContent = "";
+    $("prog-body").innerHTML = r.source === "Sample squad" ? "" : `
+      <div class="first-checkin">
+        <p>This is the first check-in for ${esc(r.club)}${pr.today ? `, on ${esc(dateText(pr.today))}` : ""}. The app has noted every first-team player's personality.</p>
+        <p>Set up your mentoring groups, play a few months, save, then open the save here again. You'll see who improved and whether mentoring made the difference.</p>
+      </div>`;
+    return;
+  }
+  const span = res.days != null ? `${Math.round(res.days / 30.4)} months of game time` : "";
+  $("prog-sub").textContent = `Personality changes since ${dateText(res.from)}${span ? `, ${span}` : ""}. Based on who was in which group at each check-in${res.checkins_used > 2 ? ` (${res.checkins_used} check-ins)` : ""}.`;
+
+  const gap = (res.mentored.average ?? 0) - (res.others.average ?? 0);
+  const tone = res.days != null && res.days < 60 ? "" : gap >= 0.5 ? "good" : gap <= -0.5 ? "bad" : "";
+  const select = pr.checkins.length > 1
+    ? `<p class="baseline">Compare with the check-in from <select id="baseline">${pr.checkins.map((c) =>
+        `<option value="${esc(c.id)}" ${c.id === pr.baseline ? "selected" : ""}>${esc(dateText(c.date))}</option>`).join("")}</select></p>` : "";
+
+  const scale = Math.max(1.5, Math.abs(res.mentored.average ?? 0), Math.abs(res.others.average ?? 0));
+  const bar = (v) => {
+    if (v == null) return `<div class="axis"></div>`;
+    const w = (Math.abs(v) / scale) * 50;
+    return `<div class="axis"><i class="${v < 0 ? "neg" : ""}" style="${v < 0 ? `right:50%` : `left:50%`};width:${w}%"></i></div>`;
+  };
+  const avgRow = (label, s) => `<div class="drow"><span>${label} (${s.count})</span>${bar(s.average)}
+    <span class="val ${s.average == null ? "" : changeWord(s.average).cls}" title="${signed(s.average)} personality points on average">${s.average == null ? "–" : changeWord(s.average).word}</span></div>`;
+
+  const flagged = new Set(r.flagged.map((p) => p.uid));
+  const groups = res.groups.map((g) => {
+    const by = g.seniors.map((s) => `${flagged.has(s.uid) ? `<i class="card-icon red" aria-label="Red card"></i>` : ""}${esc(s.name)}`).join(", ");
+    return `<article class="group">
+      <header><h3>${esc(g.label)}</h3><div class="mentored-by">${by ? `Mentored by ${by}` : "No senior player"}</div></header>
+      ${g.youngsters.length ? g.youngsters.map(changeRow).join("") : `<p class="plain" style="padding:12px 0">No youngsters in this group.</p>`}
+    </article>`;
+  }).join("");
+  const others = res.not_in_group.length ? `<article class="group">
+      <header><h3>Not in a group</h3><div class="mentored-by">For comparison</div></header>
+      ${res.not_in_group.map(changeRow).join("")}</article>` : "";
+
+  $("prog-body").innerHTML = `
+    ${select}
+    <p class="prog-verdict ${tone}">${esc(res.verdict)}</p>
+    <div class="diverge">
+      <span class="lab">Average change in personality</span>
+      ${avgRow("In a mentoring group", res.mentored)}
+      ${avgRow("Not in a group", res.others)}
+    </div>
+    <div class="groups">${groups}${others}</div>
+    <p class="fineprint">Personality is the same 1–20 score used in the plan. It also changes with age, coaches and the dressing room, which is why youngsters outside groups are shown for comparison.${res.new_players ? ` ${res.new_players} player(s) joined since then and aren't included.` : ""}</p>`;
+
+  const sel = $("baseline");
+  if (sel) sel.onchange = async () => {
+    report = await api("/api/analyze", { baseline: sel.value, max_mentee_age: +$("max_mentee_age").value, min_mentor_age: +$("min_mentor_age").value });
+    render(false);
+  };
+}
+
+listSaves();
+</script>
+</body>
+</html>
