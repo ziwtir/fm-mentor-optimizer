@@ -44,6 +44,7 @@ class Player(BaseModel):
 class MentoringGroup(BaseModel):
     label: str
     member_uids: list[int]
+    number: int | None = None  # FM's own id for the group (stays put when others are deleted)
 
 
 class Squad(BaseModel):
@@ -53,6 +54,9 @@ class Squad(BaseModel):
     notes: list[str] = Field(default_factory=list)  # plain-English warnings for the user
     left_out: dict[str, int] = Field(default_factory=dict)  # e.g. {"other_teams": 18}
     game_date: date | None = None  # in-game date of the save
+    team_id: int | None = None  # the first team's id in the save
+    # Youth/reserve players at the club. FM won't mentor them there, but some are worth promoting.
+    prospects: list[Player] = Field(default_factory=list)
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}

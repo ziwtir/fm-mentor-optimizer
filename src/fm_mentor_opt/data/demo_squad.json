@@ -526,5 +526,126 @@
       ]
     }
   ],
-  "game_date": "2028-01-15"
+  "game_date": "2028-01-15",
+  "prospects": [
+    {
+      "uid": 1100,
+      "name": "Kai Brennan",
+      "age": 16,
+      "unit": "ATT",
+      "current_ability": 88,
+      "potential_ability": 168,
+      "determination": 8,
+      "leadership": 6,
+      "reputation": 300,
+      "squad_status": "youngster",
+      "years_at_club": 1.0,
+      "personality": {
+        "adaptability": 10,
+        "ambition": 9,
+        "loyalty": 10,
+        "pressure": 8,
+        "professionalism": 6,
+        "sportsmanship": 10,
+        "temperament": 9,
+        "controversy": 12
+      }
+    },
+    {
+      "uid": 1101,
+      "name": "Tomás Reyes",
+      "age": 17,
+      "unit": "MID",
+      "current_ability": 95,
+      "potential_ability": 155,
+      "determination": 10,
+      "leadership": 6,
+      "reputation": 300,
+      "squad_status": "youngster",
+      "years_at_club": 1.0,
+      "personality": {
+        "adaptability": 11,
+        "ambition": 12,
+        "loyalty": 9,
+        "pressure": 9,
+        "professionalism": 8,
+        "sportsmanship": 11,
+        "temperament": 10,
+        "controversy": 9
+      }
+    },
+    {
+      "uid": 1102,
+      "name": "Luca Ferri",
+      "age": 17,
+      "unit": "DEF",
+      "current_ability": 92,
+      "potential_ability": 160,
+      "determination": 17,
+      "leadership": 6,
+      "reputation": 300,
+      "squad_status": "youngster",
+      "years_at_club": 1.0,
+      "personality": {
+        "adaptability": 13,
+        "ambition": 16,
+        "loyalty": 14,
+        "pressure": 15,
+        "professionalism": 18,
+        "sportsmanship": 15,
+        "temperament": 16,
+        "controversy": 4
+      }
+    },
+    {
+      "uid": 1103,
+      "name": "Ben Okafor",
+      "age": 18,
+      "unit": "GK",
+      "current_ability": 80,
+      "potential_ability": 105,
+      "determination": 11,
+      "leadership": 6,
+      "reputation": 300,
+      "squad_status": "youngster",
+      "years_at_club": 1.0,
+      "personality": {
+        "adaptability": 10,
+        "ambition": 10,
+        "loyalty": 12,
+        "pressure": 10,
+        "professionalism": 11,
+        "sportsmanship": 12,
+        "temperament": 11,
+        "controversy": 8
+      }
+    },
+    {
+      "uid": 1104,
+      "name": "Jamie Holt",
+      "age": 16,
+      "unit": "MID",
+      "current_ability": 84,
+      "potential_ability": 150,
+      "determination": 9,
+      "leadership": 6,
+      "reputation": 300,
+      "squad_status": "youngster",
+      "years_at_club": 1.0,
+      "personality": {
+        "adaptability": 9,
+        "ambition": 11,
+        "loyalty": 10,
+        "pressure": 9,
+        "professionalism": 7,
+        "sportsmanship": 9,
+        "temperament": 8,
+        "controversy": 14
+      }
+    }
+  ],
+  "left_out": {
+    "other_teams": 5,
+    "loaned_out": 0
+  }
 }

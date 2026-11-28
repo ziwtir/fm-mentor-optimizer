@@ -254,6 +254,17 @@ section.block { padding: 44px 0 8px; }
 .revealed .lift { animation: grow 650ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
 @keyframes grow { from { transform: scaleX(0); } }
 
+/* worth promoting */
+.prospects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.pr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 14px 16px; background: var(--panel); border-radius: 4px; box-shadow: inset 4px 0 0 var(--pitch); }
+.pr .who { font-family: var(--display); font-stretch: condensed; font-weight: 700; font-size: var(--s1); }
+.pr .who span { font-family: var(--text); font-stretch: normal; font-weight: 400; font-size: var(--s-1); color: var(--slate); margin-left: 6px; }
+.pr .num { text-align: right; font-weight: 700; color: var(--pitch); cursor: help; white-space: nowrap; }
+.pr .why { grid-column: 1 / -1; font-size: var(--s-1); color: var(--slate); }
+.pr .do { grid-column: 1 / -1; font-weight: 600; margin-top: 4px; }
+.plain.prospects-rest { margin-top: 16px; }
+.prospects-rest b { color: var(--ink); font-weight: 600; }
+
 /* current groups + unplaced */
 .current { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .cg { padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; }
@@ -429,6 +440,15 @@ footer p { margin: 0 0 6px; max-width: 80ch; }
           <span><i class="k-lift"></i>How much this group could improve it</span>
           <span>Personality is rated 1–20, like FM attributes. Hover over any rating for the exact numbers.</span>
         </div>
+      </section>
+
+      <section class="block" id="prospects-block" hidden>
+        <div class="block-head">
+          <h2>Worth promoting</h2>
+          <p>FM only mentors first-team players, so a youth player has to move up to join a group. These are the ones a group would really help. Everyone else can stay where they are.</p>
+        </div>
+        <div class="prospects" id="prospects"></div>
+        <p class="plain prospects-rest" id="prospects-rest"></p>
       </section>
 
       <section class="block" id="unplaced-block">
@@ -707,6 +727,7 @@ function render(animate) {
   renderCompare(r);
   renderKeepout(r);
   renderGroups(r, animate);
+  renderProspects(r);
   renderCurrent(r);
   renderSquad(r);
   renderProgress(r);
@@ -817,6 +838,27 @@ function renderGroups(r, animate) {
   const host = $("groups");
   host.classList.remove("revealed");
   if (animate) { void host.offsetWidth; host.classList.add("revealed"); }
+}
+
+function renderProspects(r) {
+  const pr = r.prospects || { promote: [], fine: [], skip: [], read: 0 };
+  $("prospects-block").hidden = !pr.read;
+  if (!pr.read) return;
+  $("prospects").innerHTML = pr.promote.length ? pr.promote.map((p) => {
+    const why = [p.reason, ...p.flags.map(plainFlag)].filter(Boolean).join(". ");
+    const pot = p.potential_ability != null ? ` Ability ${p.current_ability} now, potential ${p.potential_ability}.` : "";
+    return `<div class="pr">
+      <div class="who">${esc(p.name)}<span>${p.age}, ${esc(UNIT[p.unit])}</span></div>
+      <div class="num" title="${signed(p.lift)} personality points (${fmt(p.quality)} now)">${boost(p.lift).word}</div>
+      <div class="why" title="${esc(pot.trim())}">${esc(why)}.</div>
+      <div class="do">${esc(p.action)}.</div>
+    </div>`;
+  }).join("") : `<p class="plain">None of your youth players need promoting for mentoring right now.</p>`;
+  const rest = [];
+  if (pr.fine.length) rest.push(`<b>Fine where they are:</b> ${pr.fine.map((p) => esc(p.name)).join(", ")}. Their personality is already strong.`);
+  if (pr.skip.length) rest.push(`<b>Not worth moving up:</b> ${pr.skip.map((p) => `<span title="${esc(p.reason)}">${esc(p.name)}</span>`).join(", ")}.`);
+  $("prospects-rest").innerHTML = rest.join(" ");
+  $("prospects-rest").hidden = !rest.length;
 }
 
 function renderCurrent(r) {

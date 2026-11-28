@@ -30,6 +30,11 @@ internal sealed class PlanFile
     public DateTime CreatedAt;
     public DateTime SavedAt;
     public int SaveGroupCount;
+    public int? TeamId;
+
+    /// <summary>FM's ids of the groups in the save; null when the save reader couldn't tell.</summary>
+    public List<int?> CurrentGroupNumbers = new();
+
     public List<PlanGroup> Groups = new();
 
     public static string PathOnDisk => Path.Combine(
@@ -63,14 +68,18 @@ internal sealed class PlanFile
     private static PlanFile Parse(string json)
     {
         var root = (Dictionary<string, object>)MiniJson.Parse(json);
-        if (Num(root, "format") != 1) throw new InvalidDataException("made by a different app version - send it again");
+        if (Num(root, "format") != 2) throw new InvalidDataException("made by a different version of the engine. Reinstall the mod");
         var plan = new PlanFile
         {
             Club = Str(root, "club"),
             Save = Str(root, "save"),
             GameDate = Str(root, "game_date"),
             SaveGroupCount = (int)Num(root, "save_group_count"),
+            TeamId = root.TryGetValue("team_id", out var t) && t is double td ? (int)td : null,
         };
+        if (root.TryGetValue("current_groups", out var cg) && cg is List<object> current)
+            foreach (Dictionary<string, object> c in current)
+                plan.CurrentGroupNumbers.Add(c.TryGetValue("number", out var n) && n is double nd ? (int)nd : null);
         DateTime.TryParse(Str(root, "created_at"), CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out plan.CreatedAt);
         DateTime.TryParse(Str(root, "saved_at"), CultureInfo.InvariantCulture,

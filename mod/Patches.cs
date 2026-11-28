@@ -21,6 +21,7 @@ internal static class SendEventPatch
         {
             GameState.Interop = __instance;
             GameState.Observe(eventID, objectTo);
+            GameState.ObserveSaveAndLoad(eventID, data);
             Recorder.OnSendEvent(eventID, objectTo, data);
         }
         catch (Exception e)

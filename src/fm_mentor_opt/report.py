@@ -6,6 +6,7 @@ from typing import Any
 
 from .audit import AuditConfig, PlayerAudit, audit_squad
 from .models import Squad
+from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
 
 
@@ -95,6 +96,21 @@ def build_report(
             }
         )
 
+    prospects = assess_prospects(squad, report, plan, cfg, max_group_size)
+
+    def prospect_json(x) -> dict[str, Any]:
+        o = x.placement
+        return _player(x.audit) | {
+            "verdict": x.verdict,
+            "reason": x.reason,
+            "flags": x.flags,
+            "action": action_text(x, plan),
+            "lift": round(o.lift, 2) if o else None,
+            "gain": round(o.gain, 2) if o else None,
+            "current_ability": x.player.current_ability,
+            "potential_ability": x.player.potential_ability,
+        }
+
     return {
         "club": squad.club_name,
         "notes": squad.notes,
@@ -128,6 +144,12 @@ def build_report(
         ],
         "groups": groups,
         "unplaced": [_player(a) for a in plan.unassigned_mentees],
+        "prospects": {
+            "promote": [prospect_json(x) for x in prospects if x.verdict == "promote"],
+            "fine": [prospect_json(x) for x in prospects if x.verdict == "fine"],
+            "skip": [prospect_json(x) for x in prospects if x.verdict == "skip"],
+            "read": len(squad.prospects),  # youth/reserve players found, before the age filter
+        },
         "current_groups": current,
         "squad": [_player(a) for a in sorted(report.players, key=lambda a: (-a.influence, a.uid))],
     }

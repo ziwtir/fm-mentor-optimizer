@@ -12,7 +12,7 @@ public class Plugin : BasePlugin
 {
     public const string Guid = "ziwtir.fm-mentoring-optimizer";
     public const string Name = "FM Mentoring Optimizer";
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.1";
 
     internal static ManualLogSource L;
 

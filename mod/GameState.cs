@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using BepInEx;
 using FM.GamePlugin;
 using SI.Interop;
@@ -32,10 +34,19 @@ internal static class GameState
     /// <summary>Id pairs of a mentoring group seen on screen; other groups differ only in the index.</summary>
     public static List<(uint Key, int Value)> GroupTemplate;
 
-    /// <summary>Highest group number in the most recent refresh of the mentoring screen.</summary>
-    public static int GroupCount;
+    /// <summary>FM's ids for the groups on the Mentoring screen, from its most recent refresh.
+    /// Ids stay put when a group is deleted (delete 1 of 1-4 and you have 2, 3, 4).</summary>
+    public static HashSet<int> GroupIds = new();
+
+    public static int GroupCount => GroupIds.Count;
 
     public static DateTime LastMentoringScreen = DateTime.MinValue;
+
+    /// <summary>When a career was last loaded / saved in this session (UTC), from FM's own events.</summary>
+    public static DateTime? LoadedAt, SavedAt;
+
+    /// <summary>File name of the loaded career's save, e.g. "newnew.fm", from FM's load event.</summary>
+    public static string LoadedSave;
 
     private static readonly HashSet<int> Burst = new();
     private static DateTime _lastClear = DateTime.MinValue;
@@ -45,7 +56,57 @@ internal static class GameState
 
     public static int GameId => Value(GroupTemplate, KeyGame);
     public static int TeamId => Value(GroupTemplate, KeyGroupTeam);
-    public static bool OnMentoringScreen => GroupTemplate != null && DateTime.UtcNow - LastMentoringScreen < TimeSpan.FromMinutes(30);
+
+    /// <summary>The Mentoring screen has been open recently (FM refreshes its groups when it opens).</summary>
+    public static bool OnMentoringScreen =>
+        GroupTemplate != null && DateTime.UtcNow - LastMentoringScreen < TimeSpan.FromMinutes(30);
+
+    private static readonly Regex QuotedValue = new("TypedValue \"([^\"]*)\"", RegexOptions.Compiled);
+
+    public static void ObserveSaveAndLoad(uint eventId, SI.Core.TypedValue data)
+    {
+        var id = (InteropEventIDs)eventId;
+        switch (id)
+        {
+            case InteropEventIDs.EventFmxLoadGame:
+            case InteropEventIDs.EventFmxLoadUnsavedGame:
+                LoadedAt = DateTime.UtcNow;
+                SavedAt = null;
+                LoadedSave = SaveNameFrom(data);
+                Plugin.L.LogInfo($"Career loaded: {LoadedSave ?? "(name not found)"}");
+                break;
+            case InteropEventIDs.EventFmxSaveGame:
+            case InteropEventIDs.EventConfirmSaveGame:
+                SavedAt = DateTime.UtcNow;
+                var renamed = SaveNameFrom(data); // "Save as" carries the new name
+                if (renamed != null) LoadedSave = renamed;
+                Plugin.L.LogInfo($"Career saved ({LoadedSave ?? "name unknown"}).");
+                break;
+        }
+    }
+
+    /// <summary>FM's load event carries the save's name and extension as separate text values.</summary>
+    private static string SaveNameFrom(SI.Core.TypedValue data)
+    {
+        if (data == null) return null;
+        var sb = new StringBuilder();
+        Dumper.Il2Cpp(data, 6, sb);
+        string name = null, extension = null;
+        foreach (Match m in QuotedValue.Matches(sb.ToString()))
+        {
+            var text = m.Groups[1].Value.Trim();
+            if (text.Length == 0 || text.All(char.IsDigit) || text.StartsWith("SI.") || text.StartsWith("System.") ||
+                text.Contains('{')) continue;
+            if (text.StartsWith('.') && text.Length <= 5)
+            {
+                extension ??= text;
+                continue;
+            }
+            if (text.EndsWith(".fm", StringComparison.OrdinalIgnoreCase)) return Path.GetFileName(text);
+            name ??= text;
+        }
+        return name == null ? null : name + (extension ?? ".fm");
+    }
 
     public static void Observe(uint eventId, InteropReference target)
     {
@@ -61,7 +122,7 @@ internal static class GameState
             _lastClear = now;
             LastMentoringScreen = now;
             Burst.Add(Value(ids, KeyGroupIndex));
-            GroupCount = Burst.Max();
+            GroupIds = new HashSet<int>(Burst);
             GroupTemplate = ids;
         }
         else if (type == TypeTeamTraining)

@@ -10,6 +10,10 @@
 2. Open the extracted folder and double-click `FM-Mentor-Optimizer.exe`. Keep the files next to it; the app needs them. The app opens in its own window and lists your FM27 saves automatically. It works with Steam, Epic and Game Pass, finds saves in a Documents folder you've moved to another drive or OneDrive, and FM cloud saves. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
 3. Pick a save. Recreate the recommended groups in the game's mentoring screen.
 
+**Worth promoting.** FM only mentors first-team players, so a youth player has to move up to join a group. The app also looks at your U18, U21 and reserve players and tells you which ones a group would really help, and where to put them (a new group with a spare mentor, or a place in one of the recommended groups). Youngsters who already have a strong personality, or are close to their potential, are left where they are, so you only move up the ones who need it.
+
+**Using a lower-league or custom database?** If the app can't tell which club is yours, it asks you to pick it from a search box and remembers it for that save.
+
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
 
 ![Progress tab for the sample squad](docs/progress.png)
@@ -28,7 +32,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 94 tests, no save file needed
+uv run pytest                                         # 117 tests, no save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt export save.fm -o squad.json --anonymize   # shareable test data
@@ -50,7 +54,7 @@ On Windows the app opens in a native window (pywebview with Microsoft's WebView2
 | Influence | 0–1 | Age 30%, squad status 25%, reputation rank in squad 20%, Leadership 15%, years at club 10% |
 | Mentee priority | 0–1 | Potential minus current ability 40%, youth 30%, room to improve personality 30% |
 
-Only first-team players are considered: youth and reserve teams and players out on loan are left out, as in the game. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
+Only first-team players go into groups: youth and reserve teams and players out on loan are left out, as in the game. Youth and reserve players up to the mentee age are checked separately for **Worth promoting**: each is scored with the same model against the recommended groups and any spare mentor, and recommended only if the gain is large (promoting costs them youth-team football), there's a place for them, and their personality isn't already strong (14+) or their potential nearly reached. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
 
 **2. Optimize.** A group passes on the influence-weighted average personality of its members (influence squared, so the hierarchy dominates). Each mentee gains `priority x (group signal - own quality)`, with a 10% bonus when a mentor plays in the same unit. The solver:
 
@@ -77,6 +81,7 @@ src/fm_mentor_opt/
   adapter.py   .fm save / JSON -> models
   audit.py     quality, influence, mentee priority, flags
   solver.py    group scoring + optimizer
+  prospects.py which youth players are worth promoting for mentoring
   report.py    one JSON analysis shared by the UI and --json
   history.py   check-ins: a small JSON record per club per in-game date
   progress.py  compares two check-ins, mentored youngsters vs the rest

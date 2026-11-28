@@ -25,20 +25,20 @@ from .models import Squad
 from .report import build_report
 
 GAME_PLAN_NAME = "game-plan.json"
-FORMAT = 1
+FORMAT = 2  # 2: group numbers are FM's own ids; the save's current groups are included
 
 
 def build_game_plan(squad: Squad, report: dict[str, Any], source: str | None) -> dict[str, Any]:
     """Turn a build_report() result into what the mod needs, and nothing more."""
-    current = [set(g.member_uids) for g in squad.mentoring_groups]
+    current = [(g.number, set(g.member_uids)) for g in squad.mentoring_groups]
     groups = []
     for g in report["groups"]:
         uids = {m["uid"] for m in g["members"]}
-        slot = next((i + 1 for i, members in enumerate(current) if members == uids), None)
+        slot = next((n for n, members in current if members == uids and n is not None), None)
         groups.append(
             {
                 "keep": slot is not None,
-                "slot": slot,  # 1-based position in FM's list, for kept groups
+                "slot": slot,  # FM's id for the group this plan keeps as it is
                 "members": [
                     {"uid": m["uid"], "name": m["name"], "role": m["role"]} for m in g["members"]
                 ],
@@ -52,6 +52,12 @@ def build_game_plan(squad: Squad, report: dict[str, Any], source: str | None) ->
         "game_date": squad.game_date.isoformat() if squad.game_date else None,
         "save": source,
         "save_group_count": len(squad.mentoring_groups),
+        # The mod compares these with the groups FM shows: if they differ, the save is out of
+        # date (or belongs to another career) and it refuses to change anything.
+        "current_groups": [
+            {"number": g.number, "uids": g.member_uids} for g in squad.mentoring_groups
+        ],
+        "team_id": squad.team_id,
         "groups": groups,
     }
 
@@ -82,6 +88,42 @@ def latest_save(folders: Iterable[Path]) -> Path | None:
             if newest is None or mtime > newest[0]:
                 newest = (mtime, f)
     return newest[1] if newest else None
+
+
+def find_save_by_name(folders: Iterable[Path], name: str) -> Path | None:
+    """The save FM says is loaded, wherever it sits in the saves folders (newest if repeated)."""
+    wanted = Path(name).name.casefold()
+    if not wanted.endswith(".fm"):
+        wanted += ".fm"
+    best: tuple[float, Path] | None = None
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for f in [*folder.glob("*.fm"), *folder.glob("*/*.fm")]:
+            if f.name.casefold() != wanted:
+                continue
+            mtime = f.stat().st_mtime
+            if best is None or mtime > best[0]:
+                best = (mtime, f)
+    return best[1] if best else None
+
+
+def wait_for_save(
+    path: Path,
+    saved_after: float,
+    timeout: float = 120.0,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """You saved in FM at `saved_after`: wait for that save to reach the file."""
+    deadline = clock() + timeout
+    while path.stat().st_mtime < saved_after - 2:
+        if clock() > deadline:
+            raise RuntimeError(
+                f"FM hasn't written {path.name} since you saved. Check the save worked "
+                "(FM menu > Save Game), then click Work out again."
+            )
+        sleep(1.0)
 
 
 def wait_until_written(

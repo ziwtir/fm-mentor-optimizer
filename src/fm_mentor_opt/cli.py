@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .adapter import anonymize, dump_debug, load_any, save_json
 from .audit import AuditConfig, PlayerAudit, audit_squad
+from .prospects import action_text, assess_prospects
 from .report import build_report
 from .solver import group_value, score_existing, solve
 
@@ -78,6 +79,25 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         names = ", ".join(a.player.name for a in plan.unassigned_mentees)
         print(f"\n  Not placed (no group would help them): {names}")
 
+    prospects = assess_prospects(squad, report, plan, cfg, args.max_group_size)
+    if prospects:
+        promote = [x for x in prospects if x.verdict == "promote"]
+        print("\nWorth promoting from your youth and reserve teams")
+        if not promote:
+            print("    Nobody: no youth player would gain enough from a group right now.")
+        for x in promote:
+            o = x.placement
+            print(
+                f"    {x.player.name} ({x.player.age}), personality {x.audit.quality:.1f}, "
+                f"group level {x.audit.quality + o.lift:.1f}: {action_text(x, plan)}"
+            )
+        fine = [x.player.name for x in prospects if x.verdict == "fine"]
+        if fine:
+            print(f"    Fine where they are (strong personality): {', '.join(fine)}")
+        skip = [x.player.name for x in prospects if x.verdict == "skip"]
+        if skip:
+            print(f"    Not worth moving up: {', '.join(skip)}")
+
     if squad.mentoring_groups:
         current = score_existing(report, [g.member_uids for g in squad.mentoring_groups])
         print(f"\nYour current groups score {current:+.2f}  ->  recommended {plan.score:+.2f}")
@@ -123,15 +143,29 @@ def cmd_debug(args: argparse.Namespace) -> int:
 def cmd_game_plan(args: argparse.Namespace) -> int:
     """Always prints one line of JSON: the in-game mod reads it."""
     from .desktop import app_data_dir
-    from .game_plan import default_folders, latest_save, make_game_plan
+    from .game_plan import (
+        default_folders,
+        find_save_by_name,
+        latest_save,
+        make_game_plan,
+        wait_for_save,
+    )
     from .settings import Settings
 
     out_dir = args.out or app_data_dir()
     prefs = Settings(app_data_dir() / "settings.json")
     try:
         save = args.save
+        folders = default_folders(prefs.extra_folders)
+        if save is None and args.save_name:  # the mod knows which save is loaded
+            save = find_save_by_name(folders, args.save_name)
+            if save is None:
+                raise FileNotFoundError(
+                    f'Couldn\'t find "{args.save_name}" in your saves folders. If you keep saves '
+                    "somewhere else, add that folder in the FM Mentoring Optimizer app."
+                )
         if save is None:
-            save = latest_save(default_folders(prefs.extra_folders))
+            save = latest_save(folders)
             if save is None:
                 raise FileNotFoundError(
                     "Couldn't find any FM saves. Save your game, or add your saves folder "
@@ -141,6 +175,8 @@ def cmd_game_plan(args: argparse.Namespace) -> int:
             "max_mentee_age": args.max_mentee_age,
             "min_mentor_age": args.min_mentor_age,
         }
+        if args.saved_after:
+            wait_for_save(Path(save), args.saved_after)
         # A club picked by hand in the app for this save (lower-league databases need it).
         plan, path = make_game_plan(Path(save), Path(out_dir), settings, prefs.club_for(save))
     except Exception as exc:  # noqa: BLE001 - reported to the mod, which shows it in game
@@ -190,6 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     game = sub.add_parser("game-plan", help="write the plan for the in-game mod (used by the mod)")
     game.add_argument("--save", type=Path, help="default: your most recent save")
+    game.add_argument(
+        "--save-name", help="file name of the loaded save; found in the saves folders"
+    )
+    game.add_argument(
+        "--saved-after", type=float, help="unix time of a save just made: wait for it to be written"
+    )
     game.add_argument("--out", type=Path, help="folder for game-plan.json")
     game.add_argument("--max-mentee-age", type=int, default=21)
     game.add_argument("--min-mentor-age", type=int, default=24)

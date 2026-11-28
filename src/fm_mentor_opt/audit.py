@@ -147,6 +147,20 @@ def mentee_priority(p: Player, quality: float, cfg: AuditConfig) -> float:
     return round(0.4 * upside + 0.3 * youth + 0.3 * headroom, 3)
 
 
+def personality_red_flags(p: Player, quality: float, cfg: AuditConfig) -> list[str]:
+    flags = []
+    if quality < cfg.toxic_quality:
+        flags.append(f"weak personality ({quality:.1f}/20)")
+    if p.determination <= cfg.toxic_trait:
+        flags.append(f"low determination ({p.determination})")
+    if p.personality is not None:
+        if p.personality.professionalism <= cfg.toxic_trait:
+            flags.append(f"low professionalism ({p.personality.professionalism})")
+        if p.personality.controversy >= cfg.toxic_controversy:
+            flags.append(f"high controversy ({p.personality.controversy})")
+    return flags
+
+
 def audit_squad(squad: Squad, cfg: AuditConfig | None = None) -> AuditReport:
     cfg = cfg or AuditConfig()
     influences = influence_scores(squad.players)
@@ -158,16 +172,7 @@ def audit_squad(squad: Squad, cfg: AuditConfig | None = None) -> AuditReport:
         if p.personality is None:
             flags.append("hidden personality not readable; using determination only")
 
-        red_flags = []
-        if quality < cfg.toxic_quality:
-            red_flags.append(f"weak personality ({quality:.1f}/20)")
-        if p.determination <= cfg.toxic_trait:
-            red_flags.append(f"low determination ({p.determination})")
-        if p.personality is not None:
-            if p.personality.professionalism <= cfg.toxic_trait:
-                red_flags.append(f"low professionalism ({p.personality.professionalism})")
-            if p.personality.controversy >= cfg.toxic_controversy:
-                red_flags.append(f"high controversy ({p.personality.controversy})")
+        red_flags = personality_red_flags(p, quality, cfg)
 
         if influence >= cfg.toxic_influence and red_flags and p.age > cfg.max_mentee_age:
             role = "flagged"

@@ -20,7 +20,7 @@ from fm_mentor_opt.report import build_report
 
 def test_plan_has_fm_ids_names_and_roles(squad):
     plan = build_game_plan(squad, build_report(squad), "career.fm")
-    assert plan["format"] == 1 and plan["club"] == squad.club_name and plan["save"] == "career.fm"
+    assert plan["format"] == 2 and plan["club"] == squad.club_name and plan["save"] == "career.fm"
     assert plan["save_group_count"] == len(squad.mentoring_groups)
     by_uid = squad.by_uid()
     for g in plan["groups"]:
@@ -38,16 +38,49 @@ def test_kept_groups_remember_their_slot(squad):
     squad = squad.model_copy(
         update={
             "mentoring_groups": [
-                MentoringGroup(label="Mentoring Group 1", member_uids=other),
-                MentoringGroup(label="Mentoring Group 2", member_uids=list(reversed(first))),
+                MentoringGroup(label="Mentoring Group 2", member_uids=other, number=2),
+                # FM's id 5: groups 1, 3 and 4 were deleted earlier, the ids don't shift.
+                MentoringGroup(
+                    label="Mentoring Group 5", member_uids=list(reversed(first)), number=5
+                ),
             ]
         }
     )
     plan = build_game_plan(squad, build_report(squad), "career.fm")
     kept = [g for g in plan["groups"] if g["keep"]]
     assert {m["uid"] for m in kept[0]["members"]} == set(first)
-    assert kept[0]["slot"] == 2
+    assert kept[0]["slot"] == 5
     assert all(g["slot"] is None for g in plan["groups"] if not g["keep"])
+    assert [g["number"] for g in plan["current_groups"]] == [2, 5]
+    assert plan["current_groups"][0]["uids"] == other
+
+
+def test_find_save_by_name_looks_one_folder_down(tmp_path):
+    from fm_mentor_opt.game_plan import find_save_by_name
+
+    _fake_save(tmp_path, "games/Ritwiz Aryan - Ajman.fm")
+    mk = _fake_save(tmp_path, "last save overwrite backup.fm")
+    folders = [tmp_path / "saves"]
+    assert find_save_by_name(folders, "last save overwrite backup") == mk
+    assert find_save_by_name(folders, "Last Save Overwrite Backup.fm") == mk
+    assert find_save_by_name(folders, "Ritwiz Aryan - Ajman.fm").name == "Ritwiz Aryan - Ajman.fm"
+    assert find_save_by_name(folders, "nope.fm") is None
+
+
+def test_wait_for_save_refuses_a_save_that_never_happened(tmp_path):
+    from fm_mentor_opt.game_plan import wait_for_save
+
+    save = _fake_save(tmp_path, age=600)  # last written 10 minutes ago
+    now = [save.stat().st_mtime + 600]
+    with pytest.raises(RuntimeError, match="hasn't written"):
+        wait_for_save(
+            save,
+            saved_after=now[0] - 30,
+            timeout=3,
+            clock=lambda: now[0],
+            sleep=lambda s: now.__setitem__(0, now[0] + s),
+        )
+    wait_for_save(save, saved_after=save.stat().st_mtime - 1)  # already written: returns
 
 
 def test_write_is_atomic_and_readable(tmp_path, squad):

@@ -18,9 +18,11 @@ internal static class Engine
 
     public static bool Installed => File.Exists(ExePath);
 
-    public static Task<EngineResult> Run() => Task.Run(RunBlocking);
+    /// <summary>Reads the save with this file name; savedAfter (unix time) waits for a save just made.</summary>
+    public static Task<EngineResult> Run(string saveName, long? savedAfter) =>
+        Task.Run(() => RunBlocking(saveName, savedAfter));
 
-    private static EngineResult RunBlocking()
+    private static EngineResult RunBlocking(string saveName, long? savedAfter)
     {
         try
         {
@@ -28,6 +30,8 @@ internal static class Engine
             {
                 FileName = ExePath,
                 WorkingDirectory = Path.GetDirectoryName(ExePath) ?? ".",
+                Arguments = $"--save-name \"{saveName.Replace("\"", "")}\"" +
+                            (savedAfter.HasValue ? $" --saved-after {savedAfter.Value}" : ""),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

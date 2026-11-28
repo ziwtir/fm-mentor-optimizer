@@ -78,9 +78,13 @@ internal static class Recorder
 
         var now = DateTime.UtcNow;
         var mentoring = name.IndexOf("Mentor", StringComparison.OrdinalIgnoreCase) >= 0;
+        var saveOrLoad = name.IndexOf("SaveGame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         name.IndexOf("LoadGame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         name.IndexOf("LoadedSaveGame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         name.IndexOf("LoadUnsavedGame", StringComparison.OrdinalIgnoreCase) >= 0;
         if (mentoring) _lastMentoringEvent = now;
         var nearMentoring = now - _lastMentoringEvent < AutoCaptureWindow;
-        if (!mentoring && !nearMentoring && !Recording) return;
+        if (!mentoring && !saveOrLoad && !nearMentoring && !Recording) return;
 
         var sb = new StringBuilder();
         sb.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append(' ');

@@ -34,6 +34,11 @@ _POSITION_UNITS = {
 # ---------------------------------------------------------------- JSON
 
 
+# Youth and reserve players up to this age are read as possible promotions (the UI filters
+# further by the mentee age the user picks).
+MAX_PROSPECT_AGE = 23
+
+
 def load_json(path: str | Path) -> Squad:
     return Squad.model_validate_json(Path(path).read_text(encoding="utf-8"))
 
@@ -243,9 +248,17 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            club_name, players, groups, skipped, left_out, game_date, guessed = _read_save(
-                path, club_uid
-            )
+            (
+                club_name,
+                players,
+                groups,
+                skipped,
+                left_out,
+                game_date,
+                guessed,
+                team_id,
+                prospects,
+            ) = _read_save(path, club_uid)
         except NoManagedClub:
             build = save_build([str(w.message) for w in caught])
             raise NoManagedClub(
@@ -271,6 +284,8 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
         notes=notes,
         left_out=left_out,
         game_date=game_date,
+        team_id=team_id,
+        prospects=prospects,
     )
 
 
@@ -286,7 +301,16 @@ def _club_name(career_save: Any, club_uid: int) -> str | None:
 
 def _read_save(
     path: str | Path, club_uid: int | None = None
-) -> tuple[str, list[Player], list[MentoringGroup], list[str], dict[str, int], date | None, bool]:
+) -> tuple[
+    str,
+    list[Player],
+    list[MentoringGroup],
+    list[str],
+    dict[str, int],
+    date | None,
+    bool,
+    int | None,
+]:
     try:
         import fmsave
     except ImportError as exc:  # pragma: no cover
@@ -318,11 +342,14 @@ def _read_save(
         )
         left_out = {"loaned_out": 0, "other_teams": 0}
         raw_players = []
+        youth = []  # U18/U21/reserves: can't be mentored there, but could be promoted
         for p in everyone:
             if is_loaned_out(p, club_uid):
                 left_out["loaned_out"] += 1
             elif senior is not None and getattr(p, "team_id", None) != senior:
                 left_out["other_teams"] += 1
+                if getattr(p, "age", None) is not None and p.age <= MAX_PROSPECT_AGE:
+                    youth.append(p)
             else:
                 raw_players.append(p)
 
@@ -339,31 +366,12 @@ def _read_save(
         players: list[Player] = []
         skipped: list[str] = []
         for p in raw_players:
-            name = p.name or p.common_name or f"uid {p.uid}"
-            attrs = p.attributes
-            if p.age is None or getattr(attrs, "determination", None) is None:
-                skipped.append(name)
-                continue
-            years = None
-            joined = getattr(p, "club_join_date", None)
-            if joined and game_date:
-                years = max(0.0, (game_date - joined).days / 365.25)
-            players.append(
-                Player(
-                    uid=p.uid,
-                    name=name,
-                    age=p.age,
-                    unit=unit_from_positions(p.positions),
-                    current_ability=p.ability.current,
-                    potential_ability=p.ability.potential,
-                    determination=min(20, max(1, attrs.determination)),
-                    leadership=min(20, max(1, getattr(attrs, "leadership", 10) or 10)),
-                    reputation=getattr(p.reputation, "current", 0) or 0,
-                    squad_status=_squad_status(p),
-                    years_at_club=years,
-                    personality=_personality(p.personality),
-                )
-            )
+            player = _to_player(p, game_date)
+            if player is None:
+                skipped.append(p.name or p.common_name or f"uid {p.uid}")
+            else:
+                players.append(player)
+        prospects = [x for x in (_to_player(p, game_date) for p in youth) if x is not None]
 
         groups = []
         for g in career_save.mentoring():
@@ -375,10 +383,37 @@ def _read_save(
                 MentoringGroup(
                     label=g.label or f"Group {g.group_number}",
                     member_uids=[u for u in g.member_uids if u is not None],
+                    number=getattr(g, "group_number", None),
                 )
             )
 
-    return club_name, players, groups, skipped, left_out, game_date, guessed
+    return club_name, players, groups, skipped, left_out, game_date, guessed, senior, prospects
+
+
+def _to_player(p: Any, game_date: date | None) -> Player | None:
+    """One fmsave player record as our Player, or None if key attributes couldn't be read."""
+    name = p.name or p.common_name or f"uid {p.uid}"
+    attrs = p.attributes
+    if p.age is None or getattr(attrs, "determination", None) is None:
+        return None
+    years = None
+    joined = getattr(p, "club_join_date", None)
+    if joined and game_date:
+        years = max(0.0, (game_date - joined).days / 365.25)
+    return Player(
+        uid=p.uid,
+        name=name,
+        age=p.age,
+        unit=unit_from_positions(p.positions),
+        current_ability=p.ability.current,
+        potential_ability=p.ability.potential,
+        determination=min(20, max(1, attrs.determination)),
+        leadership=min(20, max(1, getattr(attrs, "leadership", 10) or 10)),
+        reputation=getattr(p.reputation, "current", 0) or 0,
+        squad_status=_squad_status(p),
+        years_at_club=years,
+        personality=_personality(p.personality),
+    )
 
 
 def list_clubs(path: str | Path) -> list[dict[str, Any]]:
