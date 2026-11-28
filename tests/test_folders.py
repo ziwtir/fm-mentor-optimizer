@@ -27,7 +27,9 @@ def post(url, body):
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # no default FM folders
+    # Never look at this PC's real FM folders. (Setting HOME isn't enough on Windows, where
+    # Path.home() reads USERPROFILE and Documents comes from the shell.)
+    monkeypatch.setattr("fm_mentor_opt.adapter.save_folders", lambda *a, **k: [])
     srv, state = web.create_server(0, history_dir=tmp_path / "app" / "history")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path, state

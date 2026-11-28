@@ -19,3 +19,5 @@ build/
 
 # Local debug output (lists your save's players)
 debug.txt
+
+mod/
