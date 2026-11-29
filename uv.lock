@@ -131,7 +131,7 @@ wheels = [
 
 [[package]]
 name = "fm-mentor-opt"
-version = "0.1.6"
+version = "0.1.7"
 source = { editable = "." }
 dependencies = [
     { name = "fmsave" },
@@ -147,7 +147,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fmsave", specifier = ">=0.14" },
+    { name = "fmsave", specifier = ">=0.14.7" },
     { name = "pydantic", specifier = ">=2.6" },
     { name = "pywebview", marker = "sys_platform == 'win32'", specifier = ">=5.4" },
 ]
@@ -160,14 +160,14 @@ dev = [
 
 [[package]]
 name = "fmsave"
-version = "0.14.5"
+version = "0.14.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backports-zstd", marker = "python_full_version < '3.14'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0c/7a/e8ff204075f744cf78df3e7c4e3cbf137314f248a9af069bb73a3b90d088/fmsave-0.14.5.tar.gz", hash = "sha256:fb77fbfc8ed8a411a4c246269562f5f84f08f4fa653eb9d27a7b77ef1fc95de5", size = 503483, upload-time = "2026-11-25T23:48:51.528Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/6c/8fd9c9b28e6653c94bff812ee48b1d7acbc2236c936875a863b8108080ae/fmsave-0.14.9.tar.gz", hash = "sha256:39f5f514dfc9c3caa638cb306b686245dca117c4689637663322ded33cf32203", size = 505712, upload-time = "2026-11-29T04:01:30.482Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/90/fe325a743ab917c661732668cc4e2e9242e27e46fe5f4ea3b3e917ce7387/fmsave-0.14.5-py3-none-any.whl", hash = "sha256:1e94eb414491de874701c211d262dfb2ce09c5c35297006c24813520011fcb4a", size = 547493, upload-time = "2026-11-25T23:48:49.344Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/d2/279aa075ea72953fe47f7b32a33d1e80442f16c5b4d8ec8e6691a88e1848/fmsave-0.14.9-py3-none-any.whl", hash = "sha256:94836dffddbd06443d596f8c00a84df75c20d863ba23bdd5055a99a27b194596", size = 549673, upload-time = "2026-11-29T04:01:28.656Z" },
 ]
 
 [[package]]
