@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .audit import AuditConfig, PlayerAudit, audit_squad
+from .market import MarketResult
 from .models import Squad
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
@@ -152,4 +153,42 @@ def build_report(
         },
         "current_groups": current,
         "squad": [_player(a) for a in sorted(report.players, key=lambda a: (-a.influence, a.uid))],
+    }
+
+
+def market_json(result: MarketResult) -> dict[str, Any]:
+    """The market search, ready for the web page or `market --json`."""
+
+    def signing(s) -> dict[str, Any]:
+        c = s.candidate
+        signal = group_signal(s.group) if s.group else None
+        return _player(s.audit) | {
+            "club": c.club_name,
+            "free_agent": c.free_agent,
+            "fee": c.fee,
+            "wage": c.wage,
+            "contract_end": c.contract_end.isoformat() if c.contract_end else None,
+            "current_ability": c.player.current_ability,
+            "gain": s.gain,
+            "squad_role": s.role,
+            "best_value": s.best_value,
+            "mentees": [
+                {
+                    "name": a.player.name,
+                    "age": a.player.age,
+                    "unit": a.player.unit,
+                    "lift": round(signal - a.quality, 2),
+                }
+                for a in s.mentees
+            ],
+            "co_mentors": [a.player.name for a in s.co_mentors],
+        }
+
+    return {
+        "signings": [signing(s) for s in result.signings],
+        "base_score": result.base_score,
+        "searched": result.searched,
+        "suitable": result.suitable,
+        "affordable": result.affordable,
+        "budget": {"transfer": result.transfer_budget, "wage": result.wage_budget},
     }

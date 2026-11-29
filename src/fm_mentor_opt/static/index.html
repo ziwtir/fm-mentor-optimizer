@@ -265,6 +265,31 @@ section.block { padding: 44px 0 8px; }
 .plain.prospects-rest { margin-top: 16px; }
 .prospects-rest b { color: var(--ink); font-weight: 600; }
 
+/* sign a mentor */
+.market-form { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; max-width: 860px; padding: 16px 18px; background: var(--panel); border-radius: 4px; }
+.market-form label { display: grid; gap: 4px; font-size: var(--s-1); font-weight: 600; color: var(--slate); }
+.market-form input {
+  width: 11rem; font: inherit; font-size: var(--s0); font-weight: 700; color: var(--ink); background: var(--chalk);
+  border: 1.5px solid var(--line); border-radius: 4px; padding: 7px 10px;
+}
+.market-form input:focus { border-color: var(--pitch); outline: none; box-shadow: 0 0 0 3px var(--pitch-soft); }
+.market-form .btn { margin-left: auto; }
+.market-note { margin: 12px 0 0; font-size: var(--s-1); color: var(--slate); max-width: 86ch; }
+.market-status { margin: 24px 0 14px; max-width: 70ch; }
+.market-status .meter { margin-top: 12px; }
+.signings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 12px; }
+.sg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 14px 16px; background: var(--panel); border-radius: 4px; box-shadow: inset 4px 0 0 var(--ink); }
+.sg .who { font-family: var(--display); font-stretch: condensed; font-weight: 700; font-size: var(--s1); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.sg .who span { font-family: var(--text); font-stretch: normal; font-weight: 400; font-size: var(--s-1); color: var(--slate); }
+.sg .who .set-up { font-family: var(--text); font-stretch: normal; color: var(--pitch); font-weight: 600; }
+.sg .num { text-align: right; font-weight: 700; color: var(--pitch); cursor: help; white-space: nowrap; font-size: var(--s1); line-height: 1.1; }
+.sg .num small { display: block; font-size: var(--s-1); font-weight: 400; color: var(--slate); }
+.sg .money { grid-column: 1 / -1; font-size: var(--s-1); color: var(--slate); }
+.sg .money b { color: var(--ink); font-weight: 600; }
+.sg .do { grid-column: 1 / -1; margin-top: 4px; }
+.sg .do b { font-weight: 600; }
+.sg .do .up { color: var(--pitch); font-weight: 600; }
+
 /* current groups + unplaced */
 .current { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .cg { padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; }
@@ -310,6 +335,7 @@ footer p { margin: 0 0 6px; max-width: 80ch; }
   .drow { grid-template-columns: 1fr auto; }
   .drow .axis { grid-column: 1 / -1; grid-row: 2; }
   .member .track { grid-column: 1 / -1; grid-row: 2; }
+  .market-form .btn { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .revealed .lift, .meter::after { animation: none; }
@@ -410,6 +436,7 @@ footer p { margin: 0 0 6px; max-width: 80ch; }
       <div class="tabs" role="tablist" aria-label="Views">
         <button role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view">Mentoring plan</button>
         <button role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view">Progress<small id="tab-progress-note"></small></button>
+        <button role="tab" id="tab-market" aria-selected="false" aria-controls="market-view">Sign a mentor</button>
       </div>
 
       <div id="plan-view" role="tabpanel" aria-labelledby="tab-plan">
@@ -471,6 +498,25 @@ footer p { margin: 0 0 6px; max-width: 80ch; }
         <summary id="squad-title">Whole squad</summary>
         <div class="table-scroll"><table id="squad"></table></div>
       </details>
+      </div>
+
+      <div id="market-view" role="tabpanel" aria-labelledby="tab-market" hidden>
+        <section class="block" id="market-block">
+          <div class="block-head">
+            <h2>Sign a mentor</h2>
+            <p>Search every club in your save for a senior player whose personality would improve your groups, within your budget.</p>
+          </div>
+          <form class="market-form" id="market-form">
+            <label>Transfer budget<input id="mk-transfer" inputmode="decimal" autocomplete="off" placeholder="From your save" aria-describedby="mk-money-help"></label>
+            <label>Wage room per week<input id="mk-wage" inputmode="decimal" autocomplete="off" placeholder="From your save" aria-describedby="mk-money-help"></label>
+            <button class="btn" id="mk-go" type="submit">Search the market</button>
+          </form>
+          <p class="market-note" id="mk-money-help">Type amounts like 12m or 35k. Leave a box empty for no limit. The first search reads every player in your save, so it takes about as long as opening it. Mentor and mentee ages come from the Mentoring plan tab.</p>
+          <p class="market-note">This shows hidden personalities for players you haven’t scouted. If you play an online career with friends, check your group’s rules first.</p>
+          <div class="market-status" id="mk-status" hidden></div>
+          <div class="signings" id="signings"></div>
+          <p class="fineprint" id="mk-foot" hidden>The fee is the player’s transfer value. Clubs usually ask for more, and players usually want a raise on their current wage. Money is in the save’s own unit, which is normally your game’s currency. Players far more famous than anyone at your club are left out, since they’re unlikely to join.</p>
+        </section>
       </div>
 
       <div id="progress-view" role="tabpanel" aria-labelledby="tab-progress" hidden>
@@ -587,6 +633,7 @@ async function load(label, request) {
   show("loading");
   try {
     report = await request();
+    resetMarket();
     setView("plan");
     render(true);
     show("results");
@@ -684,6 +731,7 @@ for (const id of ["max_mentee_age", "min_mentor_age"]) {
           min_mentor_age: +$("min_mentor_age").value,
         });
         render(false);
+        if (market.shown) searchMarket();
       } catch (e) {
         $("busy").textContent = e.message;
         setTimeout(() => { $("busy").hidden = true; $("busy").textContent = "Updating…"; }, 2500);
@@ -697,15 +745,15 @@ for (const id of ["max_mentee_age", "min_mentor_age"]) {
 /* ---------------- results ---------------- */
 /* ---------------- views ---------------- */
 let view = "plan";
+const VIEWS = ["plan", "progress", "market"];
 function setView(v) {
   view = v;
-  $("plan-view").hidden = v !== "plan";
-  $("progress-view").hidden = v !== "progress";
-  $("tab-plan").setAttribute("aria-selected", v === "plan");
-  $("tab-progress").setAttribute("aria-selected", v === "progress");
+  for (const name of VIEWS) {
+    $(`${name}-view`).hidden = v !== name;
+    $(`tab-${name}`).setAttribute("aria-selected", v === name);
+  }
 }
-$("tab-plan").onclick = () => setView("plan");
-$("tab-progress").onclick = () => setView("progress");
+for (const name of VIEWS) $(`tab-${name}`).onclick = () => setView(name);
 
 function render(animate) {
   const r = report, c = r.counts;
@@ -861,6 +909,104 @@ function renderProspects(r) {
   $("prospects-rest").hidden = !rest.length;
 }
 
+/* ---------------- sign a mentor ---------------- */
+const ROLE_IN_SQUAD = {
+  regular: "His ability would make him a regular in your team",
+  rotation: "His ability would put him in your rotation",
+  backup: "His ability would make him a backup, which gives him less say",
+};
+let market = { shown: false, busy: false, edited: false };
+
+// "12m", "12.5M", "35k", "12,000,000" -> whole number. Empty -> null (no limit).
+function parseMoney(text) {
+  const t = String(text).trim().toLowerCase().replace(/[,\s£€$]/g, "");
+  if (!t) return null;
+  const m = t.match(/^(\d+(?:\.\d+)?)([km]?)$/);
+  if (!m) return NaN;
+  return Math.round(parseFloat(m[1]) * (m[2] === "m" ? 1e6 : m[2] === "k" ? 1e3 : 1));
+}
+function money(n) {
+  if (n == null) return "";
+  if (n >= 1e6) return `${+(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}m`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(n);
+}
+const monthYear = (iso) => new Date(iso + "T12:00:00").toLocaleDateString([], { month: "short", year: "numeric" });
+const nameList = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+
+function resetMarket() {
+  market = { shown: false, busy: false, edited: false };
+  $("mk-transfer").value = "";
+  $("mk-wage").value = "";
+  $("mk-status").hidden = true;
+  $("signings").innerHTML = "";
+  $("mk-foot").hidden = true;
+}
+for (const id of ["mk-transfer", "mk-wage"]) $(id).addEventListener("input", () => { market.edited = true; });
+
+async function searchMarket() {
+  if (market.busy || !report) return;
+  const body = { max_mentee_age: +$("max_mentee_age").value, min_mentor_age: +$("min_mentor_age").value };
+  if (market.edited || market.shown) {
+    const transfer = parseMoney($("mk-transfer").value), wage = parseMoney($("mk-wage").value);
+    if (Number.isNaN(transfer) || Number.isNaN(wage)) {
+      $("mk-status").hidden = false;
+      $("mk-status").innerHTML = `<p class="error">Type budgets as numbers, like 12m or 35k, or leave the box empty for no limit.</p>`;
+      return;
+    }
+    body.budget = { transfer, wage };
+  }
+  market.busy = true;
+  $("mk-go").disabled = true;
+  $("mk-go").textContent = "Searching…";
+  if (!market.shown) {
+    $("mk-status").hidden = false;
+    $("mk-status").innerHTML = `<p class="plain">Reading every player in your save. This takes about as long as opening it.</p><div class="meter"></div>`;
+  }
+  try {
+    renderMarket(await api("/api/market", body));
+  } catch (e) {
+    $("mk-status").hidden = false;
+    $("mk-status").innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  } finally {
+    market.busy = false;
+    $("mk-go").disabled = false;
+    $("mk-go").textContent = "Search the market";
+  }
+}
+$("market-form").onsubmit = (e) => { e.preventDefault(); searchMarket(); };
+
+function renderMarket(m) {
+  market.shown = true;
+  $("mk-transfer").value = money(m.budget.transfer);
+  $("mk-wage").value = money(m.budget.wage);
+  const n = m.signings.length;
+  let status = `Checked ${m.searched.toLocaleString()} players. ${m.suitable.toLocaleString()} have the personality to mentor, and ${m.affordable.toLocaleString()} of them are within your budget and reach.`;
+  if (n) status += ` ${n === 1 ? "This one" : `These ${n}`} would improve your groups most:`;
+  else if (!m.affordable) status += " Try raising your budget, or leave a box empty for no limit.";
+  else status += " None of them would improve your groups: your mentors already cover your young players well.";
+  $("mk-status").hidden = false;
+  $("mk-status").innerHTML = `<p class="plain">${esc(status)}</p>`;
+
+  $("signings").innerHTML = m.signings.map((s) => {
+    const where = s.free_agent ? "Free agent" : esc(s.club || "Unknown club");
+    const pct = m.base_score > 0 ? Math.max(1, Math.round((s.gain / m.base_score) * 100)) : null;
+    const fee = s.free_agent ? "<b>No fee</b>, free agent" : `Value <b>${money(s.fee)}</b>`;
+    const wage = s.wage != null ? `, earns <b>${money(s.wage)}</b> a week` : "";
+    const contract = !s.free_agent && s.contract_end ? `, contract to ${monthYear(s.contract_end)}` : "";
+    const mentees = s.mentees.map((x) => `<b>${esc(x.name)}</b> (<span class="up">${boost(x.lift).word.toLowerCase()}</span>)`);
+    const co = s.co_mentors.length ? `, alongside ${esc(nameList(s.co_mentors))}` : "";
+    const does = mentees.length ? `Would mentor ${nameList(mentees)}${co}.` : `Would strengthen a group${co}.`;
+    return `<div class="sg">
+      <div class="who">${esc(s.name)}<span>${s.age}, ${esc(UNIT[s.unit])}, ${where}</span>${s.best_value ? `<span class="set-up">Best value</span>` : ""}</div>
+      <div class="num" title="Your recommended groups would be ${pct ?? "–"}% better with him, by the same measure used for the plan. Personality ${fmt(s.quality)} of 20.">${pct == null ? signed(s.gain) : `+${pct}%`}<small>better groups</small></div>
+      <div class="money">Personality <b>${fmt(s.quality)}</b>. ${fee}${wage}${contract}.</div>
+      <div class="do">${does} <span class="role-tag">${esc(ROLE_IN_SQUAD[s.squad_role] || "")}.</span></div>
+    </div>`;
+  }).join("");
+  $("mk-foot").hidden = !n;
+}
+
 function renderCurrent(r) {
   $("current-block").hidden = !r.current_groups.length;
   $("current").innerHTML = r.current_groups.map((g) => {
@@ -936,6 +1082,13 @@ async function reloadSave(automatic) {
   try {
     report = await api("/api/reload", { max_mentee_age: +$("max_mentee_age").value, min_mentor_age: +$("min_mentor_age").value });
     render(false);
+    if (market.shown) {
+      market.shown = false;
+      market.edited = true;  // keep the budget the user had
+      $("signings").innerHTML = "";
+      $("mk-foot").hidden = true;
+      $("mk-status").innerHTML = `<p class="plain">Your save changed. Search again to see the market as it is now.</p>`;
+    }
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     toast(automatic ? `FM saved your career, so the app updated at ${time}` : `Updated from your latest save at ${time}`);
   } catch (e) {

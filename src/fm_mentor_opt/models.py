@@ -57,6 +57,27 @@ class Squad(BaseModel):
     team_id: int | None = None  # the first team's id in the save
     # Youth/reserve players at the club. FM won't mentor them there, but some are worth promoting.
     prospects: list[Player] = Field(default_factory=list)
+    club_uid: int | None = None  # the club's id in the save, so it can be read again
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}
+
+
+class MarketPlayer(BaseModel):
+    """A player at another club (or a free agent) who could be signed as a mentor."""
+
+    player: Player
+    club_name: str | None = None  # None for a free agent
+    fee: int | None = None  # transfer value in the save's money unit; 0 for a free agent
+    wage: int | None = None  # current weekly wage, same unit
+    contract_end: date | None = None
+    free_agent: bool = False
+
+
+class Market(BaseModel):
+    """Everyone in the save who could mentor at your club, plus your budget if the save has it."""
+
+    candidates: list[MarketPlayer] = Field(default_factory=list)
+    transfer_budget: int | None = None  # what's left of it, in the save's money unit
+    wage_room: int | None = None  # weekly wage budget minus weekly payroll
+    searched: int = 0  # players looked at across the whole database

@@ -2,6 +2,7 @@
 
 fm-mentor-opt                               open the app in its own window
 fm-mentor-opt analyze  path/to/career.fm   (or a .json squad file)
+fm-mentor-opt market   path/to/career.fm  [--budget 12m] [--wage 35k]
 fm-mentor-opt export   path/to/career.fm  -o my_squad.json  [--anonymize]
 fm-mentor-opt debug    path/to/career.fm
 fm-mentor-opt game-plan [--save path/to/career.fm]   (used by the in-game mod)
@@ -15,10 +16,11 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .adapter import anonymize, dump_debug, load_any, save_json
+from .adapter import anonymize, dump_debug, load_any, load_market, load_market_json, save_json
 from .audit import AuditConfig, PlayerAudit, audit_squad
+from .market import MAX_AGE, search_market, worth_considering
 from .prospects import action_text, assess_prospects
-from .report import build_report
+from .report import build_report, market_json
 from .solver import group_value, score_existing, solve
 
 
@@ -123,6 +125,82 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def money(text: str) -> int:
+    """'12m', '35k' or '12000000' as a whole number."""
+    t = text.strip().lower().replace(",", "")
+    scale = {"m": 1_000_000, "k": 1_000}.get(t[-1:], 1)
+    try:
+        return round(float(t[:-1] if scale > 1 else t) * scale)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an amount: {text!r} (try 12m or 35k)") from None
+
+
+def _short(n: int | None) -> str:
+    if n is None:
+        return "?"
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}m"
+    return f"{n / 1_000:.0f}k" if n >= 1_000 else str(n)
+
+
+def cmd_market(args: argparse.Namespace) -> int:
+    squad = load_any(args.save)
+    cfg = AuditConfig(max_mentee_age=args.max_mentee_age, min_mentor_age=args.min_mentor_age)
+    if args.market:
+        market = load_market_json(args.market)
+    elif args.save.suffix.lower() == ".json":
+        raise ValueError("A .json squad has no transfer market. Pass --market file.json too.")
+    elif squad.club_uid is None:
+        raise ValueError("Couldn't tell which club is yours in this save.")
+    else:
+        market = load_market(
+            args.save,
+            squad.club_uid,
+            cfg.min_mentor_age,
+            MAX_AGE,
+            keep=lambda p: worth_considering(p, cfg),
+        )
+    transfer = args.budget if args.budget is not None else market.transfer_budget
+    wage = args.wage if args.wage is not None else market.wage_room
+    if args.no_limit:
+        transfer = wage = None
+    result = search_market(squad, market, cfg, transfer_budget=transfer, wage_budget=wage)
+
+    if args.json:
+        print(json.dumps(market_json(result), indent=2))
+        return 0
+    limit = (
+        "no limit"
+        if transfer is None and wage is None
+        else (
+            f"budget {_short(transfer) if transfer is not None else 'no limit'}, "
+            f"wages {_short(wage) + ' a week' if wage is not None else 'no limit'}"
+        )
+    )
+    print(f"\nSign a mentor  |  {squad.club_name}  |  {limit}")
+    print("-" * 78)
+    print(
+        f"Checked {result.searched:,} players: {result.suitable} could mentor, "
+        f"{result.affordable} within budget and reach."
+    )
+    if not result.signings:
+        print("    Nobody within budget would improve your groups.")
+    for s in result.signings:
+        c = s.candidate
+        where = "free agent" if c.free_agent else c.club_name or "unknown club"
+        mentees = ", ".join(a.player.name for a in s.mentees) or "-"
+        tag = "  [best value]" if s.best_value else ""
+        print(
+            f"\n  {s.player.name} ({s.player.age}, {s.player.unit}, {where}){tag}\n"
+            f"    personality {s.audit.quality:.1f}, value {_short(c.fee)}, "
+            f"wage {_short(c.wage)}/wk, plan {result.base_score:+.2f} -> "
+            f"{result.base_score + s.gain:+.2f}\n"
+            f"    would mentor: {mentees}"
+        )
+    print("\nValues are transfer values; clubs usually ask more. Wages are current wages.\n")
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     squad = load_any(args.save)
     if args.anonymize:
@@ -213,6 +291,17 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--max-group-size", type=int, default=3, help="FM27 allows 3")
     analyze.add_argument("--json", action="store_true", help="print machine-readable JSON")
     analyze.set_defaults(func=cmd_analyze)
+
+    mk = sub.add_parser("market", help="find a mentor to sign, within your budget")
+    mk.add_argument("save", type=Path, help=".fm save (or a .json squad with --market)")
+    mk.add_argument("--budget", type=money, help="transfer budget, e.g. 12m (default: the save's)")
+    mk.add_argument("--wage", type=money, help="weekly wage room, e.g. 35k (default: the save's)")
+    mk.add_argument("--no-limit", action="store_true", help="ignore budgets")
+    mk.add_argument("--market", type=Path, help="market JSON file instead of reading the save")
+    mk.add_argument("--max-mentee-age", type=int, default=21)
+    mk.add_argument("--min-mentor-age", type=int, default=24)
+    mk.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    mk.set_defaults(func=cmd_market)
 
     export = sub.add_parser("export", help="save the squad as JSON (for tests or sharing)")
     export.add_argument("save", type=Path)

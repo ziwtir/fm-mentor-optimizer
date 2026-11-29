@@ -14,11 +14,12 @@ import sys
 import unicodedata
 import warnings
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .models import MentoringGroup, Personality, Player, Squad
+from .models import Market, MarketPlayer, MentoringGroup, Personality, Player, Squad
 
 PERSONALITY_FIELDS = tuple(Personality.model_fields)
 
@@ -258,6 +259,7 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
                 guessed,
                 team_id,
                 prospects,
+                club_uid,
             ) = _read_save(path, club_uid)
         except NoManagedClub:
             build = save_build([str(w.message) for w in caught])
@@ -286,6 +288,7 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
         game_date=game_date,
         team_id=team_id,
         prospects=prospects,
+        club_uid=club_uid,
     )
 
 
@@ -310,6 +313,8 @@ def _read_save(
     date | None,
     bool,
     int | None,
+    list[Player],
+    int,
 ]:
     try:
         import fmsave
@@ -387,7 +392,18 @@ def _read_save(
                 )
             )
 
-    return club_name, players, groups, skipped, left_out, game_date, guessed, senior, prospects
+    return (
+        club_name,
+        players,
+        groups,
+        skipped,
+        left_out,
+        game_date,
+        guessed,
+        senior,
+        prospects,
+        club_uid,
+    )
 
 
 def _to_player(p: Any, game_date: date | None) -> Player | None:
@@ -413,6 +429,88 @@ def _to_player(p: Any, game_date: date | None) -> Player | None:
         squad_status=_squad_status(p),
         years_at_club=years,
         personality=_personality(p.personality),
+    )
+
+
+def _latest_budget(career_save: Any, club_uid: int) -> tuple[int | None, int | None]:
+    """What's left of the transfer budget, and the weekly wage room, from the save's finances.
+
+    fmsave keeps a monthly finance series for the clubs in the nations the save tracks, which
+    normally includes yours. Without one, the user types the budget in.
+    """
+    try:
+        rows = list(career_save.finances().where(club_uid=club_uid))
+    except Exception:  # noqa: BLE001 - finances unreadable on this build: ask the user instead
+        return None, None
+    if not rows:
+        return None, None
+    last = max(rows, key=lambda r: r.month)
+    transfer = getattr(last, "transfer_budget_remaining", None)
+    budget = getattr(last, "wage_budget_weekly", None)
+    payroll = getattr(last, "wage_payroll_weekly", None)
+    room = max(0, budget - payroll) if budget is not None and payroll is not None else None
+    return (max(0, transfer) if transfer is not None else None), room
+
+
+def _fee(p: Any) -> int | None:
+    """Transfer value. fmsave leaves it empty when the game stores 0, so count that as 0."""
+    value = getattr(p, "transfer_value", None)
+    if value is None and str(getattr(p, "transfer_value_state", "")).lower().endswith("zero"):
+        return 0
+    return value
+
+
+def load_market(
+    path: str | Path,
+    club_uid: int,
+    min_age: int,
+    max_age: int,
+    keep: Callable[[Player], bool] | None = None,
+) -> Market:
+    """Every player at another club, or without one, who could come in as a mentor.
+
+    The whole database is read, so this is only run when the user asks for it. `keep` lets
+    the caller drop players who'd never be a good mentor before they're kept in memory.
+    """
+    try:
+        import fmsave
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the squad load already reported the save's warnings
+        with fmsave.open(str(path)) as career_save:
+            transfer, room = _latest_budget(career_save, club_uid)
+            candidates = []
+            searched = 0
+            for p in career_save.players():
+                if getattr(p, "club_uid", None) == club_uid:
+                    continue
+                if getattr(p, "loan_parent_club_uid", None) == club_uid:
+                    continue  # ours, out on loan
+                searched += 1
+                age = getattr(p, "age", None)
+                if age is None or not min_age <= age <= max_age or p.personality is None:
+                    continue
+                player = _to_player(p, None)
+                if player is None or (keep is not None and not keep(player)):
+                    continue
+                free = getattr(p, "club_uid", None) is None
+                contract = getattr(p, "contract", None)
+                loaned = bool(getattr(p, "on_loan", False))
+                owner = getattr(p, "loan_parent_club_name", None) if loaned else None
+                candidates.append(
+                    MarketPlayer(
+                        player=player,
+                        club_name=None if free else owner or getattr(p, "club_name", None),
+                        fee=0 if free else _fee(p),
+                        wage=getattr(contract, "wage", None),
+                        contract_end=getattr(contract, "end", None),
+                        free_agent=free,
+                    )
+                )
+    return Market(
+        candidates=candidates, transfer_budget=transfer, wage_room=room, searched=searched
     )
 
 
@@ -670,3 +768,8 @@ def dump_debug(path: str | Path) -> dict[str, Any]:
                 "loans": loans,
                 "warnings": [str(w.message)[:300] for w in caught],
             }
+
+
+def load_market_json(path: str | Path) -> Market:
+    """A market saved as JSON: the sample squad's, or one from tests."""
+    return Market.model_validate_json(Path(path).read_text(encoding="utf-8"))

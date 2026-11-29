@@ -12,6 +12,10 @@
 
 **Worth promoting.** FM only mentors first-team players, so a youth player has to move up to join a group. The app also looks at your U18, U21 and reserve players and tells you which ones a group would really help, and where to put them (a new group with a spare mentor, or a place in one of the recommended groups). Youngsters who already have a strong personality, or are close to their potential, are left where they are, so you only move up the ones who need it.
 
+**Sign a mentor.** Not enough good role models in your squad? Open the **Sign a mentor** tab and click **Search the market** and the app checks every player in your save for a senior pro whose personality would improve your groups. It starts from the transfer budget and wage room in your save (you can type your own, like `12m` or `35k`), skips players far more famous than anyone at your club, and shows the best options with who each one would mentor, his transfer value and current wage. The cheapest option that still gets most of the benefit is marked **Best value**. The fee shown is the transfer value, and clubs usually ask for more. This shows hidden personalities for players you haven't scouted, so if you play an online career with friends, check your group's rules first.
+
+![Sign a mentor for the sample squad](docs/market.png)
+
 **Using a lower-league or custom database?** If the app can't tell which club is yours, it asks you to pick it from a search box and remembers it for that save.
 
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
@@ -32,9 +36,10 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 117 tests, no save file needed
+uv run pytest                                         # 131 tests, no save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
+uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign
 uv run fm-mentor-opt export save.fm -o squad.json --anonymize   # shareable test data
 uv run fm-mentor-opt debug save.fm                    # raw fields, if something looks wrong
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Windows app (zip)
@@ -55,6 +60,8 @@ On Windows the app opens in a native window (pywebview with Microsoft's WebView2
 | Mentee priority | 0–1 | Potential minus current ability 40%, youth 30%, room to improve personality 30% |
 
 Only first-team players go into groups: youth and reserve teams and players out on loan are left out, as in the game. Youth and reserve players up to the mentee age are checked separately for **Worth promoting**: each is scored with the same model against the recommended groups and any spare mentor, and recommended only if the gain is large (promoting costs them youth-team football), there's a place for them, and their personality isn't already strong (14+) or their potential nearly reached. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
+
+**Sign a mentor** uses the same model. Every player at another club (or without one) aged 24–34 with a good personality and no red flags is a candidate if he's within budget and no more than 15% above your most famous player's reputation. His influence is estimated as for anyone else, with no time at the club yet and the squad status his ability would earn him. Each candidate is scored by how much he'd improve the current plan, and the best few dozen are then run through the full solver: his value is the plan's score with him minus without him. So a great personality adds nothing to a squad that's already well covered, and a lot where youngsters are left without a good mentor.
 
 **2. Optimize.** A group passes on the influence-weighted average personality of its members (influence squared, so the hierarchy dominates). Each mentee gains `priority x (group signal - own quality)`, with a 10% bonus when a mentor plays in the same unit. The solver:
 
@@ -82,6 +89,7 @@ src/fm_mentor_opt/
   audit.py     quality, influence, mentee priority, flags
   solver.py    group scoring + optimizer
   prospects.py which youth players are worth promoting for mentoring
+  market.py    which players from other clubs would improve the groups, within budget
   report.py    one JSON analysis shared by the UI and --json
   history.py   check-ins: a small JSON record per club per in-game date
   progress.py  compares two check-ins, mentored youngsters vs the rest

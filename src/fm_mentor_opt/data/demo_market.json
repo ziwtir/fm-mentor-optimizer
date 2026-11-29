@@ -1,0 +1,399 @@
+{
+  "candidates": [
+    {
+      "player": {
+        "uid": 2001,
+        "name": "Pieter Haan",
+        "age": 30,
+        "unit": "MID",
+        "current_ability": 142,
+        "potential_ability": 144,
+        "determination": 18,
+        "leadership": 17,
+        "reputation": 6800,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 15,
+          "loyalty": 12,
+          "pressure": 16,
+          "professionalism": 19,
+          "sportsmanship": 16,
+          "temperament": 17,
+          "controversy": 3
+        }
+      },
+      "club_name": "Vitória Norte",
+      "fee": 9500000,
+      "wage": 32000,
+      "contract_end": "2029-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2002,
+        "name": "Andrés Colomer",
+        "age": 33,
+        "unit": "ATT",
+        "current_ability": 130,
+        "potential_ability": 132,
+        "determination": 17,
+        "leadership": 16,
+        "reputation": 6200,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 13,
+          "loyalty": 12,
+          "pressure": 16,
+          "professionalism": 18,
+          "sportsmanship": 15,
+          "temperament": 16,
+          "controversy": 4
+        }
+      },
+      "club_name": "Real Almira",
+      "fee": 1200000,
+      "wage": 18000,
+      "contract_end": "2027-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2003,
+        "name": "Callum Rees",
+        "age": 31,
+        "unit": "DEF",
+        "current_ability": 128,
+        "potential_ability": 130,
+        "determination": 16,
+        "leadership": 15,
+        "reputation": 5600,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 13,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 17,
+          "sportsmanship": 15,
+          "temperament": 15,
+          "controversy": 5
+        }
+      },
+      "club_name": null,
+      "fee": 0,
+      "wage": null,
+      "contract_end": null,
+      "free_agent": true
+    },
+    {
+      "player": {
+        "uid": 2004,
+        "name": "Jan Sobota",
+        "age": 29,
+        "unit": "MID",
+        "current_ability": 148,
+        "potential_ability": 150,
+        "determination": 19,
+        "leadership": 15,
+        "reputation": 7600,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 17,
+          "loyalty": 12,
+          "pressure": 16,
+          "professionalism": 18,
+          "sportsmanship": 14,
+          "temperament": 15,
+          "controversy": 4
+        }
+      },
+      "club_name": "Slavia Brno",
+      "fee": 22000000,
+      "wage": 45000,
+      "contract_end": "2030-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2005,
+        "name": "Lucas Ferraz",
+        "age": 28,
+        "unit": "ATT",
+        "current_ability": 155,
+        "potential_ability": 157,
+        "determination": 17,
+        "leadership": 14,
+        "reputation": 9500,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 18,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 17,
+          "sportsmanship": 13,
+          "temperament": 14,
+          "controversy": 6
+        }
+      },
+      "club_name": "Porto Alegre",
+      "fee": 8000000,
+      "wage": 30000,
+      "contract_end": "2028-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2006,
+        "name": "Marek Ziel",
+        "age": 32,
+        "unit": "GK",
+        "current_ability": 125,
+        "potential_ability": 127,
+        "determination": 16,
+        "leadership": 15,
+        "reputation": 5000,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 12,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 17,
+          "sportsmanship": 16,
+          "temperament": 16,
+          "controversy": 4
+        }
+      },
+      "club_name": "Górnik Lublin",
+      "fee": 600000,
+      "wage": 9000,
+      "contract_end": "2027-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2007,
+        "name": "Diego Saar",
+        "age": 27,
+        "unit": "MID",
+        "current_ability": 138,
+        "potential_ability": 140,
+        "determination": 17,
+        "leadership": 13,
+        "reputation": 5900,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 15,
+          "loyalty": 12,
+          "pressure": 14,
+          "professionalism": 17,
+          "sportsmanship": 14,
+          "temperament": 15,
+          "controversy": 5
+        }
+      },
+      "club_name": "Atlético Sur",
+      "fee": 6000000,
+      "wage": 41000,
+      "contract_end": "2031-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2008,
+        "name": "Tobias Linde",
+        "age": 34,
+        "unit": "MID",
+        "current_ability": 120,
+        "potential_ability": 122,
+        "determination": 18,
+        "leadership": 17,
+        "reputation": 4800,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 12,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 19,
+          "sportsmanship": 16,
+          "temperament": 17,
+          "controversy": 3
+        }
+      },
+      "club_name": "FC Aarvik",
+      "fee": 250000,
+      "wage": 7000,
+      "contract_end": "2027-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2009,
+        "name": "Kofi Mensah",
+        "age": 29,
+        "unit": "DEF",
+        "current_ability": 140,
+        "potential_ability": 142,
+        "determination": 16,
+        "leadership": 16,
+        "reputation": 6400,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 16,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 16,
+          "sportsmanship": 15,
+          "temperament": 15,
+          "controversy": 5
+        }
+      },
+      "club_name": "Hearts of Ashanti",
+      "fee": 7200000,
+      "wage": 28000,
+      "contract_end": "2029-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2010,
+        "name": "Rui Paiva",
+        "age": 26,
+        "unit": "ATT",
+        "current_ability": 133,
+        "potential_ability": 145,
+        "determination": 15,
+        "leadership": 12,
+        "reputation": 5100,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 15,
+          "loyalty": 12,
+          "pressure": 14,
+          "professionalism": 15,
+          "sportsmanship": 14,
+          "temperament": 14,
+          "controversy": 6
+        }
+      },
+      "club_name": "Vila Franca",
+      "fee": 4000000,
+      "wage": 20000,
+      "contract_end": "2028-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2011,
+        "name": "Viktor Brask",
+        "age": 30,
+        "unit": "MID",
+        "current_ability": 137,
+        "potential_ability": 139,
+        "determination": 12,
+        "leadership": 11,
+        "reputation": 6000,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 14,
+          "loyalty": 12,
+          "pressure": 11,
+          "professionalism": 9,
+          "sportsmanship": 12,
+          "temperament": 10,
+          "controversy": 12
+        }
+      },
+      "club_name": "Odense Vest",
+      "fee": 3000000,
+      "wage": 22000,
+      "contract_end": "2028-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2012,
+        "name": "Sergio Lamas",
+        "age": 31,
+        "unit": "ATT",
+        "current_ability": 141,
+        "potential_ability": 143,
+        "determination": 15,
+        "leadership": 13,
+        "reputation": 6600,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 15,
+          "loyalty": 12,
+          "pressure": 13,
+          "professionalism": 14,
+          "sportsmanship": 10,
+          "temperament": 9,
+          "controversy": 17
+        }
+      },
+      "club_name": "Sevilla Este",
+      "fee": 5000000,
+      "wage": 30000,
+      "contract_end": "2028-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2013,
+        "name": "Hugo Bastos",
+        "age": 22,
+        "unit": "MID",
+        "current_ability": 129,
+        "potential_ability": 141,
+        "determination": 17,
+        "leadership": 13,
+        "reputation": 4200,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 16,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 18,
+          "sportsmanship": 15,
+          "temperament": 15,
+          "controversy": 5
+        }
+      },
+      "club_name": "Braga Norte",
+      "fee": 5500000,
+      "wage": 15000,
+      "contract_end": "2030-06-30",
+      "free_agent": false
+    },
+    {
+      "player": {
+        "uid": 2014,
+        "name": "Elias Nyberg",
+        "age": 30,
+        "unit": "DEF",
+        "current_ability": 131,
+        "potential_ability": 133,
+        "determination": 16,
+        "leadership": 15,
+        "reputation": 5300,
+        "personality": {
+          "adaptability": 12,
+          "ambition": 13,
+          "loyalty": 12,
+          "pressure": 15,
+          "professionalism": 17,
+          "sportsmanship": 15,
+          "temperament": 15,
+          "controversy": 4
+        }
+      },
+      "club_name": "IF Kalmar",
+      "fee": null,
+      "wage": 16000,
+      "contract_end": "2028-06-30",
+      "free_agent": false
+    }
+  ],
+  "transfer_budget": 12000000,
+  "wage_room": 35000,
+  "searched": 186412
+}

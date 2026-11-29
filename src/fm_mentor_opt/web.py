@@ -20,12 +20,23 @@ from typing import Any
 from urllib.parse import unquote
 
 from . import __version__
-from .adapter import NoManagedClub, find_saves, list_clubs, load_json, load_save, search_clubs
+from .adapter import (
+    NoManagedClub,
+    find_saves,
+    list_clubs,
+    load_json,
+    load_market,
+    load_market_json,
+    load_save,
+    search_clubs,
+)
+from .audit import AuditConfig
 from .desktop import Lifecycle, app_data_dir
 from .history import CheckIn, History, earlier_than, sort_key
-from .models import Squad
+from .market import MAX_AGE, search_market, worth_considering
+from .models import Market, Squad
 from .progress import compare
-from .report import build_report
+from .report import build_report, market_json
 from .settings import Settings, folder_from_input
 
 MAX_UPLOAD = 4 * 1024**3
@@ -46,6 +57,8 @@ class AppState:
         self.source_path: Path | None = None  # set when the save can be read again
         self.loaded_mtime: float | None = None
         self.club_lists: dict[str, list[dict[str, Any]]] = {}  # save path -> its clubs
+        self.demo = False
+        self.market: Market | None = None  # read once per loaded save, on request
 
 
 STABLE_SECONDS = 4.0  # FM takes a moment to finish writing a save
@@ -102,6 +115,10 @@ def progress_payload(state: AppState, max_mentee_age: int) -> dict[str, Any]:
     return payload
 
 
+def _asset_path(name: str):
+    return resources.files("fm_mentor_opt").joinpath(name)
+
+
 def _asset(name: str) -> bytes:
     return resources.files("fm_mentor_opt").joinpath(name).read_bytes()
 
@@ -119,6 +136,32 @@ def clubs_in_copy(src: Path) -> list[dict[str, Any]]:
         copy = Path(tmp) / "save.fm"
         shutil.copyfile(src, copy)
         return list_clubs(copy)
+
+
+# Read every possible mentor once, whatever the age settings, so changing them is instant.
+MARKET_MIN_AGE = LIMITS["min_mentor_age"][0]
+
+
+def market_in_copy(src: Path, club_uid: int) -> Market:
+    """Read the whole database from a temporary copy, like read_save_copy."""
+    cfg = AuditConfig(min_mentor_age=MARKET_MIN_AGE)
+    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+        copy = Path(tmp) / "save.fm"
+        shutil.copyfile(src, copy)
+        return load_market(
+            copy, club_uid, MARKET_MIN_AGE, MAX_AGE, keep=lambda p: worth_considering(p, cfg)
+        )
+
+
+def budget_from(body: dict[str, Any], key: str) -> int | None:
+    """A budget typed by the user. Empty means no limit."""
+    value = (body.get("budget") or {}).get(key)
+    if value in (None, ""):
+        return None
+    value = int(float(value))
+    if value < 0:
+        raise ValueError("A budget can't be negative.")
+    return value
 
 
 def settings_from(body: dict[str, Any]) -> dict[str, int]:
@@ -207,6 +250,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 baseline = state.baseline_id if keep_baseline else None
                 state.squad, state.source, state.baseline_id = squad, source, baseline
                 state.source_path, state.loaded_mtime = path, mtime
+                state.demo, state.market = demo, None
                 if demo:
                     state.checkins = demo_checkins(squad)
                     state.current = state.checkins[-1]
@@ -301,12 +345,67 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if self.path == "/api/demo":
                 demo = Path(str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json")))
                 return self._load(lambda: load_json(demo), "Sample squad", settings, demo=True)
+            if self.path == "/api/market":
+                return self._market(body, settings)
             if self.path == "/api/analyze":
                 if "baseline" in body:
                     with state.lock:
                         state.baseline_id = str(body["baseline"])
                 return self._analysis(settings)
             self._error("Not found", HTTPStatus.NOT_FOUND)
+
+        def _market(self, body: dict[str, Any], settings: dict[str, int]) -> None:
+            with state.lock:
+                squad, market, path = state.squad, state.market, state.source_path
+                demo = state.demo
+            if squad is None:
+                return self._error("Open a save first.", HTTPStatus.CONFLICT)
+            if market is None:
+                if demo:
+                    market = load_market_json(Path(str(_asset_path("data/demo_market.json"))))
+                elif path is None:
+                    return self._error(
+                        "The market can only be searched for a save picked from the list."
+                    )
+                elif squad.club_uid is None or not path.is_file():
+                    return self._error("Open the save again, then search the market.")
+                else:
+                    try:
+                        market = market_in_copy(path, squad.club_uid)
+                    except Exception as exc:  # noqa: BLE001 - shown to the user
+                        return self._error(
+                            "Couldn't search this save's players. "
+                            f"Details: {type(exc).__name__}: {exc}",
+                            HTTPStatus.UNPROCESSABLE_ENTITY,
+                        )
+                with state.lock:
+                    if state.squad is squad:  # the user didn't open another save meanwhile
+                        state.market = market
+            try:
+                if "budget" in body:
+                    transfer, wage = budget_from(body, "transfer"), budget_from(body, "wage")
+                else:  # first search: start from the budget in the save
+                    transfer, wage = market.transfer_budget, market.wage_room
+            except (TypeError, ValueError):
+                return self._error("Budgets must be whole numbers, or empty for no limit.")
+            cfg = AuditConfig(
+                max_mentee_age=settings.get("max_mentee_age", 21),
+                min_mentor_age=settings.get("min_mentor_age", 24),
+            )
+            result = search_market(
+                squad,
+                market,
+                cfg,
+                transfer_budget=transfer,
+                wage_budget=wage,
+                max_group_size=settings.get("max_group_size", 3),
+            )
+            payload = market_json(result)
+            payload["save_budget"] = {
+                "transfer": market.transfer_budget,
+                "wage": market.wage_room,
+            }
+            self._json(payload)
 
         def _clubs(self, path: Path, query: str) -> None:
             if path.suffix.lower() != ".fm" or not path.is_file():
