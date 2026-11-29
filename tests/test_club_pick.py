@@ -20,7 +20,8 @@ def app(tmp_path, fake_fmsave):
         fake_player(2, "Kid", 17, date(2010, 3, 1), "stc", personality=9),
         fake_player(3, "Away", 25, born, "dc", club_uid=8),
     ]
-    all_clubs = [NS(club_uid=7, name="Bognor Regis Town"), NS(club_uid=8, name="Worthing")]
+    # fmsave's club records call their id `uid` (other tables say club_uid)
+    all_clubs = [NS(uid=7, name="Bognor Regis Town"), NS(uid=8, name="Worthing")]
     fake_fmsave(players, clubs=[], all_clubs=all_clubs)  # the save doesn't say
     save = tmp_path / "saves" / "lower league.fm"
     save.parent.mkdir()

@@ -205,11 +205,11 @@ def test_list_and_search_clubs(fake_fmsave):
     players += [fake_player(9, "Swede", 25, born, "mc", club_uid=8)]
     players += [fake_player(20 + i, f"W{i}", 25, born, "mc", club_uid=11) for i in range(5)]
     all_clubs = [
-        NS(club_uid=7, name="Bognor Regis Town"),
-        NS(club_uid=8, name="Malmö FF"),
-        NS(club_uid=9, name="Bognor Regis Town U18"),
-        NS(club_uid=11, name="Bognor Regis Town Women"),
-        NS(club_uid=10, name="England"),  # national team: nobody registered
+        NS(uid=7, name="Bognor Regis Town"),
+        NS(uid=8, name="Malmö FF"),
+        NS(uid=9, name="Bognor Regis Town U18"),
+        NS(uid=11, name="Bognor Regis Town Women"),
+        NS(uid=10, name="England"),  # national team: nobody registered
     ]
     fake_fmsave(players, all_clubs=all_clubs)
     clubs = list_clubs("career.fm")

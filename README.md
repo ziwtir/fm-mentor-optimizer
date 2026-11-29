@@ -36,7 +36,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 131 tests, no save file needed
+uv run pytest                                         # 134 tests, no save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign
@@ -61,7 +61,7 @@ On Windows the app opens in a native window (pywebview with Microsoft's WebView2
 
 Only first-team players go into groups: youth and reserve teams and players out on loan are left out, as in the game. Youth and reserve players up to the mentee age are checked separately for **Worth promoting**: each is scored with the same model against the recommended groups and any spare mentor, and recommended only if the gain is large (promoting costs them youth-team football), there's a place for them, and their personality isn't already strong (14+) or their potential nearly reached. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
 
-**Sign a mentor** uses the same model. Every player at another club (or without one) aged 24–34 with a good personality and no red flags is a candidate if he's within budget and no more than 15% above your most famous player's reputation. His influence is estimated as for anyone else, with no time at the club yet and the squad status his ability would earn him. Each candidate is scored by how much he'd improve the current plan, and the best few dozen are then run through the full solver: his value is the plan's score with him minus without him. So a great personality adds nothing to a squad that's already well covered, and a lot where youngsters are left without a good mentor.
+**Sign a mentor** uses the same model. Every player at another club (or without one) aged 24–34, at a club of the same kind as yours (men's or women's; free agents go by their past clubs), with a good personality and no red flags is a candidate if he's within budget and no more than 15% above your most famous player's reputation. His influence is estimated as for anyone else, with no time at the club yet and the squad status his ability would earn him. Each candidate is scored by how much he'd improve the current plan, and the best few dozen are then run through the full solver: his value is the plan's score with him minus without him. So a great personality adds nothing to a squad that's already well covered, and a lot where youngsters are left without a good mentor.
 
 **2. Optimize.** A group passes on the influence-weighted average personality of its members (influence squared, so the hierarchy dominates). Each mentee gains `priority x (group signal - own quality)`, with a 10% bonus when a mentor plays in the same unit. The solver:
 

@@ -128,17 +128,17 @@ def test_expected_role_follows_ability():
 
 
 class MarketSave(FakeSave):
-    def __init__(self, players, finances):
-        super().__init__(players, [], [NS(club_uid=7, club_name="Test United")])
+    def __init__(self, players, finances, clubs=None):
+        super().__init__(players, [], [NS(club_uid=7, club_name="Test United")], clubs)
         self._f = finances
 
     def finances(self):
         return FakeTable(self._f)
 
 
-def install(monkeypatch, players, finances=()):
+def install(monkeypatch, players, finances=(), clubs=None):
     mod = types.ModuleType("fmsave")
-    mod.open = lambda path: MarketSave(players, list(finances))
+    mod.open = lambda path: MarketSave(players, list(finances), clubs)
     monkeypatch.setitem(sys.modules, "fmsave", mod)
 
 
@@ -253,3 +253,64 @@ def test_market_command(capsys):
         1_500_000,
         2_500_000,
     )
+
+
+def test_load_market_only_offers_players_of_your_clubs_gender(monkeypatch):
+    men, women = NS(raw=0, label="MEN"), NS(raw=1, label="WOMEN")
+    clubs = [
+        NS(uid=7, name="Test United", gender=men),
+        NS(uid=8, name="Test United Women", gender=women),
+        NS(uid=50, name="F.C. Internazionale Milano", gender=men),
+        NS(uid=51, name="Inter", gender=women),  # Inter's women's side, run by club 50
+        NS(uid=60, name="KC Current", gender=women),
+        NS(uid=61, name="Bognor Regis Town Women", gender=None),  # code unreadable: name says
+    ]
+    man = market_player(1, "Man", club_uid=50)
+    # fmsave gives a women's side's players the parent club, and the side as team_club_uid
+    haley = market_player(2, "Haley", club_uid=50)
+    haley.team_club_uid, haley.team_club_name = 51, "Inter"
+    lotte = market_player(3, "Lotte", club_uid=60)
+    named = market_player(4, "Named", club_uid=61)
+    free_man = market_player(5, "Free man", club_uid=None)
+    free_man.home_grown_club_uids = (50,)
+    free_woman = market_player(6, "Free woman", club_uid=None)
+    free_woman.home_grown_club_uids = (None, 60)
+    moved_on = market_player(7, "Moved on", club_uid=None)
+    moved_on.contract = NS(squad_status=None, wage=None, end=None, chain_club_uids=(51,))
+    players = [man, haley, lotte, named, free_man, free_woman, moved_on]
+    install(monkeypatch, players, clubs=clubs)
+
+    def names(club):
+        return {c.player.name for c in load_market("x.fm", club, 24, 34).candidates}
+
+    assert names(7) == {"Man", "Free man"}
+    assert names(8) == {"Haley", "Lotte", "Named", "Free woman", "Moved on"}
+
+
+def test_a_mens_club_named_like_a_womens_side_stays_mens(monkeypatch):
+    clubs = [
+        NS(uid=7, name="Real Dames", gender=NS(raw=0)),  # men's, despite the name
+        NS(uid=60, name="KC Current", gender=NS(raw=1)),
+        NS(uid=50, name="Elsewhere", gender=NS(raw=0)),
+    ]
+    players = [market_player(1, "Man", club_uid=50), market_player(2, "Woman", club_uid=60)]
+    install(monkeypatch, players, clubs=clubs)
+    assert [c.player.name for c in load_market("x.fm", 7, 24, 34).candidates] == ["Man"]
+
+
+def test_womens_side_of_your_club_is_not_worth_promoting(fake_fmsave):
+    from fm_mentor_opt.adapter import load_save
+
+    born, kid = date(2000, 1, 1), date(2010, 3, 1)
+    women_kid = fake_player(4, "Girl", 17, kid, "mc", team_id=72)
+    women_kid.team_club_uid = 8
+    players = [
+        fake_player(1, "Vet", 31, born, "mc"),
+        fake_player(2, "Kid", 17, kid, "stc", personality=9),
+        fake_player(3, "Youth", 17, kid, "mc", team_id=71, ability=60),
+        women_kid,
+    ]
+    clubs = [NS(uid=7, name="Test United", gender=NS(raw=0)), NS(uid=8, name="Test United Women")]
+    fake_fmsave(players, all_clubs=clubs)
+    squad = load_save("career.fm")
+    assert [p.name for p in squad.prospects] == ["Youth"]

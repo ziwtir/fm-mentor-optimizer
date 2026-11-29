@@ -215,13 +215,7 @@ def guess_managed_club(career_save: Any) -> tuple[int | None, str | None]:
         for row in rows:
             uid = getattr(row, "club_uid", None)
             if uid is not None:
-                name = getattr(row, "club_name", None)
-                if not name:
-                    try:
-                        found = list(career_save.clubs().where(club_uid=uid))
-                        name = getattr(found[0], "name", None) if found else None
-                    except Exception:  # noqa: BLE001
-                        name = None
+                name = getattr(row, "club_name", None) or _club_name(career_save, uid)
                 return uid, name or "My Club"
     return None, None
 
@@ -292,14 +286,20 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
     )
 
 
+def club_id(club: Any) -> int | None:
+    """A club record's id. fmsave's club records call it `uid`; other tables say `club_uid`."""
+    uid = getattr(club, "uid", None)
+    return uid if uid is not None else getattr(club, "club_uid", None)
+
+
 def _club_name(career_save: Any, club_uid: int) -> str | None:
     try:
-        found = list(career_save.clubs().where(club_uid=club_uid))
+        for c in career_save.clubs():
+            if club_id(c) == club_uid:
+                return getattr(c, "name", None) or getattr(c, "club_name", None)
     except Exception:  # noqa: BLE001
         return None
-    if not found:
-        return None
-    return getattr(found[0], "name", None) or getattr(found[0], "club_name", None)
+    return None
 
 
 def _read_save(
@@ -345,6 +345,7 @@ def _read_save(
                 if not is_loaned_out(p, club_uid)
             ]
         )
+        women, ours_women = womens_clubs(career_save, club_uid)
         left_out = {"loaned_out": 0, "other_teams": 0}
         raw_players = []
         youth = []  # U18/U21/reserves: can't be mentored there, but could be promoted
@@ -353,7 +354,8 @@ def _read_save(
                 left_out["loaned_out"] += 1
             elif senior is not None and getattr(p, "team_id", None) != senior:
                 left_out["other_teams"] += 1
-                if getattr(p, "age", None) is not None and p.age <= MAX_PROSPECT_AGE:
+                same_side = is_womens_player(p, women) == ours_women  # not the women's team
+                if same_side and getattr(p, "age", None) is not None and p.age <= MAX_PROSPECT_AGE:
                     youth.append(p)
             else:
                 raw_players.append(p)
@@ -460,6 +462,67 @@ def _fee(p: Any) -> int | None:
     return value
 
 
+# Club names that mark a women's side, in the languages of the main women's leagues.
+WOMEN_SUFFIXES = (
+    " women", " women's", " ladies", " wfc", " w.f.c.", " lfc", " l.f.c.", " femenino",
+    " féminin", " féminines", " feminine", " frauen", " femminile", " feminino", " feminina",
+    " vrouwen", " dames", " damer", " dam", " kvinner", " kobiet", " ženy", " zhenskiy",
+)  # fmt: skip
+
+
+def _coded_women(club: Any) -> bool:
+    """fmsave reads a gender code for each club: 1 is women."""
+    code = getattr(club, "gender", None)
+    return getattr(code, "raw", code) == 1
+
+
+def _named_women(name: str | None) -> bool:
+    return bool(name) and name.casefold().rstrip().endswith(WOMEN_SUFFIXES)
+
+
+def womens_clubs(career_save: Any, club_uid: int | None) -> tuple[set[int], bool]:
+    """Ids of every women's club in the save (women's sides run by a men's club included),
+    and whether your own club is one. Yours goes by the save's code only, never its name."""
+    women: set[int] = set()
+    ours = False
+    try:
+        for c in career_save.clubs():
+            uid = club_id(c)
+            if uid is None:
+                continue
+            coded = _coded_women(c)
+            if coded or _named_women(getattr(c, "name", None)):
+                women.add(uid)
+            if uid == club_uid:
+                ours = coded
+    except Exception:  # noqa: BLE001 - clubs unreadable: no filtering rather than no results
+        return set(), False
+    return women, ours
+
+
+def is_womens_player(p: Any, women: set[int]) -> bool:
+    """Players have no gender field, so this goes by their clubs.
+
+    A women's side run by a men's club (Inter, Arsenal...) is a club record of its own, but
+    fmsave gives its players the parent club as club_uid and the women's side as
+    team_club_uid, so that one has to be checked too. Free agents go by their past clubs.
+    """
+    ids = [
+        getattr(p, "team_club_uid", None),
+        getattr(p, "club_uid", None),
+        getattr(p, "loan_parent_club_uid", None),
+    ]
+    if getattr(p, "club_uid", None) is None:
+        contract = getattr(p, "contract", None)
+        ids += [*(getattr(contract, "chain_club_uids", None) or ())]
+        ids += [*(getattr(p, "home_grown_club_uids", None) or ())]
+    if any(uid in women for uid in ids if uid is not None):
+        return True
+    return _named_women(getattr(p, "team_club_name", None)) or _named_women(
+        getattr(p, "club_name", None)
+    )
+
+
 def load_market(
     path: str | Path,
     club_uid: int,
@@ -469,8 +532,9 @@ def load_market(
 ) -> Market:
     """Every player at another club, or without one, who could come in as a mentor.
 
-    The whole database is read, so this is only run when the user asks for it. `keep` lets
-    the caller drop players who'd never be a good mentor before they're kept in memory.
+    Only players of the same kind of club as yours (men's or women's) are offered. The whole
+    database is read, so this is only run when the user asks for it. `keep` lets the caller
+    drop players who'd never be a good mentor before they're kept in memory.
     """
     try:
         import fmsave
@@ -481,6 +545,7 @@ def load_market(
         warnings.simplefilter("ignore")  # the squad load already reported the save's warnings
         with fmsave.open(str(path)) as career_save:
             transfer, room = _latest_budget(career_save, club_uid)
+            women, ours = womens_clubs(career_save, club_uid)
             candidates = []
             searched = 0
             for p in career_save.players():
@@ -488,6 +553,8 @@ def load_market(
                     continue
                 if getattr(p, "loan_parent_club_uid", None) == club_uid:
                     continue  # ours, out on loan
+                if is_womens_player(p, women) != ours:
+                    continue  # a women's player for a men's club, or the other way round
                 searched += 1
                 age = getattr(p, "age", None)
                 if age is None or not min_age <= age <= max_age or p.personality is None:
@@ -539,7 +606,7 @@ def list_clubs(path: str | Path) -> list[dict[str, Any]]:
                 counted = False
             clubs = []
             for c in career_save.clubs():
-                uid = getattr(c, "club_uid", None)
+                uid = club_id(c)
                 name = getattr(c, "name", None) or getattr(c, "club_name", None)
                 if uid is None or not name:
                     continue

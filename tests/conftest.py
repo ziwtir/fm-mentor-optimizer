@@ -44,13 +44,17 @@ def make_player(uid: int, age: int, quality: int = 15, **kw) -> Player:
 # A fake fmsave module shaped like fmsave's records, so no real save file is needed.
 class FakeTable(list):
     def where(self, **kw):
+        # Like fmsave: filtering on a field the records don't have is an error, not "no rows".
+        unknown = [k for k in kw if self and not hasattr(self[0], k)]
+        if unknown:
+            raise ValueError(f"unknown fields: {', '.join(unknown)}")
         return FakeTable(r for r in self if all(getattr(r, k) == v for k, v in kw.items()))
 
 
 class FakeSave:
     def __init__(self, players, groups, clubs, all_clubs=None):
         self._p, self._g, self._c = players, groups, clubs
-        self._all = all_clubs if all_clubs is not None else [NS(club_uid=7, name="Test United")]
+        self._all = all_clubs if all_clubs is not None else [NS(uid=7, name="Test United")]
 
     def __enter__(self):
         return self
