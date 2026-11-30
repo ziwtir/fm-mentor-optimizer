@@ -80,6 +80,26 @@ def test_without_mentoring_groups_the_club_with_a_squad_wins(fake_fmsave):
     assert squad.club_guessed
 
 
+def test_online_save_with_two_squads_and_no_groups_asks_the_user(fake_fmsave):
+    # The real follow-up: an online save, no mentoring groups yet, and the club the save
+    # summary named was a friend's. Both clubs have squads, so guessing could pick his.
+    friend = [fake_player(20 + i, "Friend", 25, BORN, "dc", club_uid=SUMMARY) for i in range(5)]
+    fake_fmsave([*squad_at(CONTRACT), *friend], [], clubs=REPORTED, all_clubs=CLUBS)
+    with pytest.raises(NoManagedClub) as caught:
+        load_save("save.fm")
+    assert "please pick it" in str(caught.value)
+    assert load_save("save.fm", club_uid=CONTRACT).club_name == "Created FC"
+
+
+def test_mentoring_at_both_clubs_asks_the_user(fake_fmsave):
+    # Both managers in an online save set up groups: mentoring can't tell them apart either.
+    players = squad_at(CONTRACT) + [fake_player(9, "Friend", 25, BORN, "dc", club_uid=SUMMARY)]
+    groups = [group_at(CONTRACT), group_at(SUMMARY)]
+    fake_fmsave(players, groups, clubs=REPORTED, all_clubs=CLUBS)
+    with pytest.raises(NoManagedClub):
+        load_save("save.fm")
+
+
 def test_mentoring_at_a_third_club_still_decides(fake_fmsave):
     # Mentoring is only stored for the club you manage, so it outranks the error's guesses.
     third = [NS(uid=42, name="Third FC"), *CLUBS]

@@ -250,8 +250,10 @@ def disputed_club_uids(message: str) -> list[int]:
 def settle_club(career_save: Any, candidates: list[int]) -> tuple[int | None, str | None]:
     """Which club the user manages, when the save reader couldn't say for sure.
 
-    Mentoring groups are only stored for the club you manage, so they decide first. Then,
-    of the clubs fmsave named, the one with players. Then the other club-only tables.
+    Mentoring groups are only stored for the clubs humans manage, so they decide first. Then,
+    of the clubs fmsave named, the only one with players. If more than one has players (in
+    an online save, the other one is usually a friend's club), the user is asked: picking the
+    bigger squad would be a coin toss. With no clubs named, the other club-only tables.
     """
     try:
         mentoring = []
@@ -273,10 +275,11 @@ def settle_club(career_save: Any, candidates: list[int]) -> tuple[int | None, st
         except Exception:  # noqa: BLE001
             return 0
 
-    sizes = {uid: squad_size(uid) for uid in candidates}
-    if sizes and max(sizes.values()) > 0:
-        uid = max(candidates, key=lambda u: sizes[u])  # first named wins a tie
-        return uid, _club_name(career_save, uid)
+    with_players = [uid for uid in candidates if squad_size(uid) > 0]
+    if len(with_players) == 1:
+        return with_players[0], _club_name(career_save, with_players[0])
+    if len(with_players) > 1:
+        return None, None  # two real clubs and nothing to tell them apart: ask the user
     return guess_managed_club(career_save)
 
 
@@ -365,8 +368,9 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
         )
     elif choice.how == "disputed":
         notes.append(
-            f"The save names two different clubs as yours, so the app used {club_name}, the "
-            "one your mentoring groups and squad belong to. If that's wrong, click Not your club?"
+            f"The save names two different clubs as yours, so the app used {club_name}, going "
+            "by your mentoring groups or which club has a squad. If that's wrong, click "
+            "Not your club?"
         )
     return Squad(
         club_name=club_name,
