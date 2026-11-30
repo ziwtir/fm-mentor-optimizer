@@ -15,6 +15,7 @@ import unicodedata
 import warnings
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -230,6 +231,91 @@ class NoManagedClub(ValueError):
     """The save doesn't say which club the user manages, and nothing else gave it away."""
 
 
+def disputed_club_uids(message: str) -> list[int]:
+    """The club uids in an fmsave error about which club the manager runs.
+
+    fmsave refuses to guess when the manager's contract and the save summary name different
+    clubs, and says which: "...contract names club uid 2000183626, but the save summary links
+    the manager to club uid 5201835...". Those are the only candidates, so they're worth
+    keeping. The summary can name several, comma-separated.
+    """
+    uids: list[int] = []
+    for group in re.findall(r"club uids? (\d+(?:, \d+)*)", message):
+        for part in group.split(", "):
+            if int(part) not in uids:
+                uids.append(int(part))
+    return uids
+
+
+def settle_club(career_save: Any, candidates: list[int]) -> tuple[int | None, str | None]:
+    """Which club the user manages, when the save reader couldn't say for sure.
+
+    Mentoring groups are only stored for the club you manage, so they decide first. Then,
+    of the clubs fmsave named, the one with players. Then the other club-only tables.
+    """
+    try:
+        mentoring = []
+        for g in career_save.mentoring():
+            uid = getattr(g, "club_uid", None)
+            if uid is not None and uid not in mentoring:
+                mentoring.append(uid)
+    except Exception:  # noqa: BLE001 - mentoring unreadable on this build
+        mentoring = []
+    named = [uid for uid in candidates if uid in mentoring]
+    if len(named) == 1:
+        return named[0], _club_name(career_save, named[0])
+    if len(mentoring) == 1:
+        return mentoring[0], _club_name(career_save, mentoring[0])
+
+    def squad_size(uid: int) -> int:
+        try:
+            return sum(1 for _ in career_save.players().where(club_uid=uid))
+        except Exception:  # noqa: BLE001
+            return 0
+
+    sizes = {uid: squad_size(uid) for uid in candidates}
+    if sizes and max(sizes.values()) > 0:
+        uid = max(candidates, key=lambda u: sizes[u])  # first named wins a tie
+        return uid, _club_name(career_save, uid)
+    return guess_managed_club(career_save)
+
+
+@dataclass
+class ClubChoice:
+    uid: int
+    name: str
+    how: str  # "managed", "picked" (by the user), "guessed" or "disputed"
+    problem: str | None = None  # what fmsave said, when it couldn't tell
+
+
+def resolve_club(career_save: Any, club_uid: int | None = None) -> ClubChoice:
+    """The club to read: the one the user picked, else the one the save says they manage.
+
+    fmsave can raise instead of answering, for example when the manager's contract and the
+    save summary name different clubs. Players, clubs and mentoring groups don't depend on
+    that answer, so the app settles it from them rather than refusing to open the save.
+
+    Raises:
+        NoManagedClub: Nothing in the save says which club is yours. The user picks it.
+    """
+    if club_uid is not None:
+        return ClubChoice(club_uid, _club_name(career_save, club_uid) or "My Club", "picked")
+    problem: str | None = None
+    try:
+        clubs = list(career_save.managed_clubs())
+    except Exception as exc:  # noqa: BLE001 - settled below from the rest of the save
+        clubs, problem = [], f"{type(exc).__name__}: {exc}"
+    if clubs:
+        club = choose_club(career_save, clubs)
+        name = getattr(club, "club_name", None) or getattr(club, "name", None)
+        return ClubChoice(club.club_uid, name or "My Club", "managed")
+    candidates = disputed_club_uids(problem or "")
+    uid, name = settle_club(career_save, candidates)
+    if uid is None:
+        raise NoManagedClub(problem)
+    return ClubChoice(uid, name or "My Club", "disputed" if candidates else "guessed", problem)
+
+
 def save_build(warning_messages: list[str]) -> str | None:
     for text in warning_messages:
         m = re.search(r"build (\d+\.\d+\.\d+\+\d+)", text)
@@ -250,12 +336,16 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
                 skipped,
                 left_out,
                 game_date,
-                guessed,
+                choice,
                 team_id,
                 prospects,
-                club_uid,
             ) = _read_save(path, club_uid)
-        except NoManagedClub:
+        except NoManagedClub as exc:
+            if exc.args and exc.args[0]:  # the save reader couldn't tell: the user picks
+                raise NoManagedClub(
+                    "The save reader couldn't tell which club you manage in this save, so "
+                    f"please pick it. Details: {exc.args[0]}"
+                ) from None
             build = save_build([str(w.message) for w in caught])
             raise NoManagedClub(
                 "Couldn't find the club you manage in this save. If you're between jobs, or only "
@@ -266,12 +356,17 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
                 "build number at github.com/ziwtir/fm-mentor-optimizer/issues."
             ) from None
     notes = build_notes([str(w.message) for w in caught], skipped)
-    if club_uid is not None:
+    if choice.how == "picked":
         notes.append(f"Using {club_name}, the club you picked for this save.")
-    if guessed:
+    elif choice.how == "guessed":
         notes.append(
             f"The save didn't say which club you manage, so the app used {club_name}, the club "
-            "your mentoring groups and tactics belong to. If that's wrong, please report it."
+            "your mentoring groups and tactics belong to. If that's wrong, click Not your club?"
+        )
+    elif choice.how == "disputed":
+        notes.append(
+            f"The save names two different clubs as yours, so the app used {club_name}, the "
+            "one your mentoring groups and squad belong to. If that's wrong, click Not your club?"
         )
     return Squad(
         club_name=club_name,
@@ -282,7 +377,8 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
         game_date=game_date,
         team_id=team_id,
         prospects=prospects,
-        club_uid=club_uid,
+        club_uid=choice.uid,
+        club_guessed=choice.how in ("guessed", "disputed"),
     )
 
 
@@ -311,10 +407,9 @@ def _read_save(
     list[str],
     dict[str, int],
     date | None,
-    bool,
+    ClubChoice,
     int | None,
     list[Player],
-    int,
 ]:
     try:
         import fmsave
@@ -322,19 +417,8 @@ def _read_save(
         raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
 
     with fmsave.open(str(path)) as career_save:
-        clubs = [] if club_uid is not None else list(career_save.managed_clubs())
-        guessed = False
-        if club_uid is not None:  # the user picked their club
-            club_name = _club_name(career_save, club_uid) or "My Club"
-        elif clubs:
-            club = choose_club(career_save, clubs)
-            club_uid = club.club_uid
-            club_name = getattr(club, "club_name", None) or getattr(club, "name", None) or "My Club"
-        else:
-            club_uid, club_name = guess_managed_club(career_save)
-            if club_uid is None:
-                raise NoManagedClub
-            guessed = True
+        choice = resolve_club(career_save, club_uid)
+        club_uid, club_name = choice.uid, choice.name
 
         everyone = list(career_save.players().where(club_uid=club_uid))
         # FM only lets first-team players mentor or be mentored, and not players out on loan.
@@ -401,10 +485,9 @@ def _read_save(
         skipped,
         left_out,
         game_date,
-        guessed,
+        choice,
         senior,
         prospects,
-        club_uid,
     )
 
 
@@ -755,7 +838,7 @@ def load_any(path: str | Path) -> Squad:
     return load_save(path)
 
 
-def dump_debug(path: str | Path) -> dict[str, Any]:
+def dump_debug(path: str | Path, club_uid: int | None = None) -> dict[str, Any]:
     """What fmsave actually returns for the things the app depends on.
 
     Run this when the app disagrees with the game: it shows the raw mentoring groups (with
@@ -767,8 +850,8 @@ def dump_debug(path: str | Path) -> dict[str, Any]:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         with fmsave.open(str(path)) as career_save:
-            club = career_save.managed_clubs()[0]
-            club_uid = club.club_uid
+            choice = resolve_club(career_save, club_uid)
+            club_uid = choice.uid
             mine = list(career_save.players().where(club_uid=club_uid))
             by_uid = {p.uid: p for p in mine}
 
@@ -819,8 +902,10 @@ def dump_debug(path: str | Path) -> dict[str, Any]:
 
             return {
                 "fmsave_version": getattr(fmsave, "__version__", "?"),
-                "club": getattr(club, "club_name", None) or getattr(club, "name", None),
+                "club": choice.name,
                 "club_uid": club_uid,
+                "club_found_by": choice.how,
+                "club_problem": choice.problem,
                 "first_team_id_chosen_by_app": senior,
                 "teams": {
                     str(team_id): {

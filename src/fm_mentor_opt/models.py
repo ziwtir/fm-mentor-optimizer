@@ -58,6 +58,7 @@ class Squad(BaseModel):
     # Youth/reserve players at the club. FM won't mentor them there, but some are worth promoting.
     prospects: list[Player] = Field(default_factory=list)
     club_uid: int | None = None  # the club's id in the save, so it can be read again
+    club_guessed: bool = False  # the save didn't say for sure which club is the user's
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}

@@ -16,7 +16,7 @@
 
 ![Sign a mentor for the sample squad](docs/market.png)
 
-**Using a lower-league or custom database?** If the app can't tell which club is yours, it asks you to pick it from a search box and remembers it for that save.
+**Using a lower-league or custom database, or a created club?** If the app can't tell which club is yours, it asks you to pick it from a search box and remembers it for that save. Some saves name two different clubs as yours (the save reader then stops with "the first human manager's contract names club uid ..."). The app goes by your mentoring groups and squad instead, and **Not your club?** next to the club name lets you correct it.
 
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
 
@@ -36,7 +36,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 134 tests, no save file needed
+uv run pytest                                         # 146 tests, no save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign

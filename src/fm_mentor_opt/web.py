@@ -212,6 +212,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report["club_picked"] = bool(
                     state.source_path and state.settings.club_for(state.source_path) is not None
                 )
+                # The app worked the club out itself, so let the user correct it.
+                report["club_guessed"] = bool(state.source_path and squad.club_guessed)
                 report["path"] = str(state.source_path) if state.source_path else None
                 report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
             self._json(report)

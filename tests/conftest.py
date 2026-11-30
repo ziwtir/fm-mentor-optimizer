@@ -63,7 +63,18 @@ class FakeSave:
         return False
 
     def managed_clubs(self):
+        if isinstance(self._c, Exception):  # fmsave can refuse to say, see test_club_dispute
+            raise self._c
         return self._c
+
+    # In fmsave these readers look up the managed club first, so they fail the same way.
+    def finances(self):
+        self.managed_clubs()
+        return FakeTable()
+
+    def tactics(self):
+        self.managed_clubs()
+        return FakeTable()
 
     def players(self):
         return FakeTable(self._p)
