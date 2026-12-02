@@ -1,9 +1,15 @@
 # Push a tag like v0.2.0 and GitHub builds the Windows app and attaches it to a release.
+# If a push doesn't start it, run it by hand: Actions > Release > Run workflow, and type the tag.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release, like v0.3.1"
+        required: true
 
 permissions:
   contents: write
@@ -13,11 +19,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A tag push checks out that tag; a run by hand checks out the tag typed in.
+          ref: ${{ inputs.tag || github.ref }}
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
       - run: uv run pytest -q
       - run: powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: dist/FM-Mentor-Optimizer-windows.zip
           generate_release_notes: true
