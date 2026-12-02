@@ -62,6 +62,9 @@ class FakeSave:
     def __exit__(self, *exc):
         return False
 
+    def close(self):  # fmsave.Save.close
+        self.closed = True
+
     def managed_clubs(self):
         if isinstance(self._c, Exception):  # fmsave can refuse to say, see test_club_dispute
             raise self._c

@@ -26,6 +26,16 @@ class Personality(BaseModel):
     controversy: int = Field(10, ge=1, le=20)
 
 
+class GameTime(BaseModel):
+    """A player's matches for your club this season, from the save's season statistics."""
+
+    starts: int = Field(0, ge=0)
+    sub_apps: int = Field(0, ge=0)  # appearances from the bench
+    minutes: int = Field(0, ge=0)  # for the first team
+    rating: float | None = None  # average first-team match rating, None before a rated game
+    other_minutes: int = Field(0, ge=0)  # for the club's other teams (U21, U18, reserves...)
+
+
 class Player(BaseModel):
     uid: int
     name: str
@@ -39,6 +49,9 @@ class Player(BaseModel):
     squad_status: str | None = None  # e.g. "key_player", "breakthrough_prospect"
     years_at_club: float | None = None
     personality: Personality | None = None  # None when the save could not be decoded
+    morale: str | None = None  # FM's morale label, e.g. "very_good"; None when not in the save
+    game_time: GameTime | None = None  # this season; None when the save doesn't say
+    promised_game_time: date | None = None  # due date of a playing-time promise you made him
 
 
 class MentoringGroup(BaseModel):
@@ -59,6 +72,7 @@ class Squad(BaseModel):
     prospects: list[Player] = Field(default_factory=list)
     club_uid: int | None = None  # the club's id in the save, so it can be read again
     club_guessed: bool = False  # the save didn't say for sure which club is the user's
+    fm_build: str | None = None  # the FM version that wrote the save, e.g. "27.1.1+2412345"
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}

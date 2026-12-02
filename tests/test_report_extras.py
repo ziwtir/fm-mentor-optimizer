@@ -1,0 +1,174 @@
+"""Report extras: playing time, shared wording, player details, the text plan, bug reports."""
+
+import json
+import re
+from importlib import resources
+from pathlib import Path
+
+import pytest
+from conftest import make_player
+
+from fm_mentor_opt.adapter import load_json
+from fm_mentor_opt.audit import INFLUENCE_WEIGHTS, audit_squad, influence_scores
+from fm_mentor_opt.models import GameTime, Squad
+from fm_mentor_opt.report import (
+    about,
+    boost_word,
+    build_report,
+    plan_text,
+    playing_time,
+    strength_word,
+)
+from fm_mentor_opt.web import bug_report
+
+DEMO = str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json"))
+
+
+def with_minutes(minutes):
+    return make_player(1, 18).model_copy(update={"game_time": GameTime(minutes=minutes)})
+
+
+@pytest.mark.parametrize(
+    ("minutes", "leader", "expected"),
+    [
+        (900, 1800, "regular"),
+        (899, 1800, "some"),
+        (270, 1800, "some"),
+        (269, 1800, "barely"),
+        (0, 1800, "barely"),
+        (0, 449, None),  # too early in the season to judge
+        (0, 450, "barely"),
+    ],
+)
+def test_playing_time_thresholds(minutes, leader, expected):
+    assert playing_time(with_minutes(minutes), leader) == expected
+
+
+def test_no_statistics_means_no_playing_time_label():
+    assert playing_time(make_player(1, 18), 2000) is None
+
+
+@pytest.mark.parametrize(
+    ("lift", "word"),
+    [(None, "–"), (5, "Big boost"), (4.99, "Good boost"), (3, "Good boost"), (1, "Small boost"),
+     (0.99, "Little change"), (-0.99, "Little change"), (-1, "Held back")],
+)  # fmt: skip
+def test_boost_words(lift, word):
+    assert boost_word(lift) == word
+
+
+@pytest.mark.parametrize(
+    ("level", "word"),
+    [(16, "Excellent role models"), (15.99, "Strong role models"), (14.5, "Strong role models"),
+     (13, "Good role models"), (12.99, "Decent role models")],
+)  # fmt: skip
+def test_strength_words(level, word):
+    assert strength_word(level) == word
+
+
+def test_page_and_python_use_the_same_boost_thresholds():
+    # Until the page reads the words from the report, its own copy must not drift.
+    page = resources.files("fm_mentor_opt").joinpath("static/index.html").read_text("utf-8")
+    js = re.findall(r'lift (>=?) (-?\d+)\) return \{ word: "([^"]+)"', page)
+    assert len(js) == 4
+    for op, n, word in js:
+        edge = float(n) if op == ">=" else float(n) + 0.001  # strict ">" starts just above
+        assert boost_word(edge) == word, (op, n, word)
+
+
+def test_report_carries_the_new_fields_as_plain_json():
+    r = build_report(load_json(DEMO))
+    json.dumps(r)
+    assert r["season_started"] and r["game_date"] == "2028-01-15"
+    members = [m for g in r["groups"] for m in g["members"]]
+    assert all(g["strength"] for g in r["groups"])
+    assert all(m["boost"] for m in members if m["role"] == "mentee")
+    assert all(m["boost"] is None for m in members if m["role"] == "mentor")
+    ade = next(m for m in members if m["name"] == "Ade Bello")
+    assert ade["promised_game_time"] == "2028-03-31" and ade["morale"] == "slightly_poor"
+    assert {m["playing"] for m in members} <= {"regular", "some", "barely"}
+    promoted = r["prospects"]["promote"][0]
+    assert promoted["game_time"]["other_minutes"] > 0 and promoted["playing"] == "barely"
+
+
+def test_details_explain_every_player():
+    squad = load_json(DEMO)
+    r = build_report(squad)
+    everyone = {str(p.uid) for p in squad.players + squad.prospects}
+    assert everyone <= set(r["details"])
+    assert sum(INFLUENCE_WEIGHTS.values()) == pytest.approx(1.0)
+    # The parts add back up to exactly the influence the plan used.
+    for p, score in zip(squad.players, influence_scores(squad.players), strict=True):
+        parts = r["details"][str(p.uid)]["influence"]
+        total = sum(v["value"] * v["weight"] for v in parts.values())
+        assert total == pytest.approx(score, abs=0.01)
+    prospect = r["details"][str(squad.prospects[0].uid)]
+    assert prospect["influence"] is None and "professionalism" in prospect["personality"]
+
+
+def test_plan_text_reads_like_the_page():
+    r = build_report(load_json(DEMO))
+    text = plan_text(r)
+    assert text.startswith("Mentoring plan for Sample FC\n")
+    assert text.count("\nGroup ") == len(r["groups"])
+    assert "Mentor  Marco Vell (31, Midfielder), personality 17.4" in text
+    assert "Keep out of mentoring: Dario Kesh, Rafa Ondo, Yusuf Amri" in text
+    assert "Jamie Holt (16): Promote, then" in text
+    assert text.endswith(f"Made with Mentoring Optimizer v{r['about']['app']}")
+
+
+def test_plan_text_marks_groups_already_set_up():
+    squad = load_json(DEMO)
+    plan = build_report(squad)["groups"]
+    first = [m["uid"] for m in plan[0]["members"]]
+    groups = [{"label": "Group 1", "member_uids": first, "number": 1}]
+    redone = Squad.model_validate(squad.model_dump() | {"mentoring_groups": groups})
+    r = build_report(redone)
+    assert r["groups"][0]["already"]
+    assert "(already set up)" in plan_text(r).splitlines()[2]
+
+
+def test_an_empty_squad_still_reports():
+    r = build_report(Squad(club_name="Empty", players=[]))
+    assert r["groups"] == [] and not r["season_started"]
+    assert plan_text(r).startswith("Mentoring plan for Empty")
+
+
+def test_about_and_bug_report():
+    info = about()
+    assert info["app"] and info["fm_build"] is None
+    try:
+        audit_squad(None)  # type: ignore[arg-type]
+    except AttributeError as exc:
+        text = bug_report("Couldn't read this save.", exc)
+    assert text.startswith(f"Mentoring Optimizer {info['app']}\n")
+    assert "Couldn't read this save." in text and "  at fm_mentor_opt/audit.py:" in text
+    # Only package/file names: no folders, so no user names in a public post.
+    home = str(Path.home())
+    assert home not in text and str(Path(__file__).parent) not in text
+    assert bug_report("x").endswith("\n\nx")
+
+
+def test_errors_from_the_app_carry_a_report(tmp_path):
+    import threading
+
+    from test_web import call
+
+    from fm_mentor_opt.web import create_server
+
+    bad = tmp_path / "broken.fm"
+    bad.write_bytes(b"not a save")
+    server, _ = create_server(0, history_dir=tmp_path / "data" / "history")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        status, body = call(base + "/api/open", {"path": str(bad)})
+        answer = json.loads(body)
+        assert status >= 400 and answer["error"]
+        assert answer["report"].startswith("Mentoring Optimizer ")
+        assert str(tmp_path) not in answer["report"].split("\n\n", 1)[0]
+        status, body = call(base + "/api/demo", {})
+        assert status == 200 and "Mentoring plan for Sample FC" in json.loads(body)["plan_text"]
+    finally:
+        server.shutdown()
+        server.server_close()

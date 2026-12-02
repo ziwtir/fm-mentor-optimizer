@@ -160,7 +160,7 @@ def _try_native_window(url: str) -> bool:
 
 def run_app(port: int = 8765, mode: str = "window") -> None:
     """mode: "window" (own app window), "browser" (a normal tab) or "none" (server only)."""
-    from .web import create_server
+    from .web import create_server, sweep_temp
 
     if mode != "none" and already_running(port):
         url = f"http://127.0.0.1:{port}/"
@@ -170,6 +170,7 @@ def run_app(port: int = 8765, mode: str = "window") -> None:
             open_window(url)
         return
 
+    sweep_temp()  # copies a previous run left behind when it was closed mid-read
     server, state = create_server(port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     threading.Thread(target=server.serve_forever, daemon=True).start()

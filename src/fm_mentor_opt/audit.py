@@ -118,21 +118,39 @@ def _percentiles(values: list[float]) -> list[float]:
     return [sum(v > o for o in ordered) / (len(values) - 1) for v in values]
 
 
-def influence_scores(players: list[Player]) -> list[float]:
+# How much each thing counts towards a player's say in the dressing room. Sums to 1.
+INFLUENCE_WEIGHTS = {
+    "age": 0.30,
+    "squad_status": 0.25,
+    "reputation": 0.20,
+    "leadership": 0.15,
+    "time_at_club": 0.10,
+}
+
+
+def influence_parts(players: list[Player]) -> list[dict[str, float]]:
+    """Each player's standing on every influence factor, 0-1, before weighting.
+
+    Reputation is a percentile within the squad, so it depends on who else is in it.
+    """
     rep_pct = _percentiles([p.reputation for p in players])
-    scores = []
-    for p, rep in zip(players, rep_pct, strict=True):
-        age = _clamp((p.age - 18) / 12)  # 18 -> 0, 30+ -> 1
-        tenure = 0.3 if p.years_at_club is None else _clamp(p.years_at_club / 5)
-        score = (
-            0.30 * age
-            + 0.25 * status_weight(p.squad_status)
-            + 0.20 * rep
-            + 0.15 * (p.leadership / 20)
-            + 0.10 * tenure
-        )
-        scores.append(round(score, 3))
-    return scores
+    return [
+        {
+            "age": _clamp((p.age - 18) / 12),  # 18 -> 0, 30+ -> 1
+            "squad_status": status_weight(p.squad_status),
+            "reputation": rep,
+            "leadership": p.leadership / 20,
+            "time_at_club": 0.3 if p.years_at_club is None else _clamp(p.years_at_club / 5),
+        }
+        for p, rep in zip(players, rep_pct, strict=True)
+    ]
+
+
+def influence_scores(players: list[Player]) -> list[float]:
+    return [
+        round(sum(INFLUENCE_WEIGHTS[k] * v for k, v in parts.items()), 3)
+        for parts in influence_parts(players)
+    ]
 
 
 def mentee_priority(p: Player, quality: float, cfg: AuditConfig) -> float:

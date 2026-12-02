@@ -4,14 +4,57 @@ from __future__ import annotations
 
 from typing import Any
 
-from .audit import AuditConfig, PlayerAudit, audit_squad
+from . import __version__
+from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
 from .market import MarketResult
-from .models import Squad
+from .models import Player, Squad
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
 
+UNIT_NAMES = {"GK": "Goalkeeper", "DEF": "Defender", "MID": "Midfielder", "ATT": "Attacker"}
+MIN_SEASON_MINUTES = 450  # before the busiest player has 5 full games, it's too early to judge
 
-def _player(a: PlayerAudit) -> dict[str, Any]:
+
+def boost_word(lift: float | None) -> str:
+    """How much a group would lift a youngster's personality, in words. Shared with the page."""
+    if lift is None:
+        return "–"
+    if lift >= 5:
+        return "Big boost"
+    if lift >= 3:
+        return "Good boost"
+    if lift >= 1:
+        return "Small boost"
+    if lift > -1:
+        return "Little change"
+    return "Held back"
+
+
+def strength_word(level: float) -> str:
+    """A group's personality level, in words."""
+    if level >= 16:
+        return "Excellent role models"
+    if level >= 14.5:
+        return "Strong role models"
+    if level >= 13:
+        return "Good role models"
+    return "Decent role models"
+
+
+def playing_time(p: Player, leader_minutes: int) -> str | None:
+    """ "regular", "some" or "barely": first-team minutes against the busiest player's.
+
+    None when the save has no season statistics, or it's too early in the season to say.
+    """
+    if p.game_time is None or leader_minutes < MIN_SEASON_MINUTES:
+        return None
+    share = p.game_time.minutes / leader_minutes
+    if share >= 0.5:
+        return "regular"
+    return "some" if share >= 0.15 else "barely"
+
+
+def _player(a: PlayerAudit, leader_minutes: int = 0) -> dict[str, Any]:
     p = a.player
     pers = p.personality
     return {
@@ -29,7 +72,40 @@ def _player(a: PlayerAudit) -> dict[str, Any]:
         "controversy": pers.controversy if pers else None,
         "personality_known": pers is not None,
         "flags": a.flags,
+        "morale": p.morale,
+        "game_time": p.game_time.model_dump() if p.game_time else None,
+        "playing": playing_time(p, leader_minutes),
+        "promised_game_time": p.promised_game_time.isoformat() if p.promised_game_time else None,
     }
+
+
+def player_details(audits: list[PlayerAudit], with_influence: bool = True) -> dict[str, Any]:
+    """Everything behind a player's scores, for the player panel. Keyed by uid as text."""
+    parts = influence_parts([a.player for a in audits]) if with_influence else None
+    out: dict[str, Any] = {}
+    for i, a in enumerate(audits):
+        p = a.player
+        personality = {"determination": p.determination}
+        if p.personality is not None:
+            personality |= p.personality.model_dump()
+        out[str(p.uid)] = {
+            "personality": personality,
+            "influence": (
+                {
+                    k: {"value": round(v, 2), "weight": INFLUENCE_WEIGHTS[k]}
+                    for k, v in parts[i].items()
+                }
+                if parts is not None
+                else None
+            ),
+            "current_ability": p.current_ability,
+            "potential_ability": p.potential_ability,
+            "reputation": p.reputation,
+            "leadership": p.leadership,
+            "squad_status": p.squad_status,
+            "years_at_club": round(p.years_at_club, 1) if p.years_at_club is not None else None,
+        }
+    return out
 
 
 def coverage(groups: list[list[PlayerAudit]]) -> dict[str, Any]:
@@ -52,6 +128,11 @@ def build_report(
     current_uids = [g.member_uids for g in squad.mentoring_groups]
     plan = solve(report, max_group_size=max_group_size, current=current_uids)
     lookup = report.by_uid()
+    leader = max((p.game_time.minutes for p in squad.players if p.game_time), default=0)
+
+    def pj(a: PlayerAudit) -> dict[str, Any]:
+        return _player(a, leader)
+
     existing = [set(g) for g in current_uids]
     together = {u: set(g) for g in current_uids for u in g}
 
@@ -72,10 +153,12 @@ def build_report(
                 "already": any(uids == e for e in existing),  # this exact group is in the save
                 "value": round(group_value(g), 2),
                 "signal": round(signal, 2),
+                "strength": strength_word(signal),
                 "members": [
-                    _player(a)
+                    pj(a)
                     | {
                         "lift": None if a.role == "mentor" else round(signal - a.quality, 2),
+                        "boost": None if a.role == "mentor" else boost_word(signal - a.quality),
                         "stays": bool(together.get(a.uid, set()) & (uids - {a.uid})),
                     }
                     for a in members
@@ -92,7 +175,7 @@ def build_report(
             {
                 "label": g.label,
                 "value": round(group_value(known), 2) if known else 0.0,
-                "members": [_player(a) for a in known],
+                "members": [pj(a) for a in known],
                 "missing": len(g.member_uids) - len(known),
             }
         )
@@ -101,7 +184,7 @@ def build_report(
 
     def prospect_json(x) -> dict[str, Any]:
         o = x.placement
-        return _player(x.audit) | {
+        return pj(x.audit) | {
             "verdict": x.verdict,
             "reason": x.reason,
             "flags": x.flags,
@@ -140,11 +223,9 @@ def build_report(
             "current": coverage(current_members) if squad.mentoring_groups else None,
             "recommended": coverage(plan.groups),
         },
-        "flagged": [
-            _player(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)
-        ],
+        "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
-        "unplaced": [_player(a) for a in plan.unassigned_mentees],
+        "unplaced": [pj(a) for a in plan.unassigned_mentees],
         "prospects": {
             "promote": [prospect_json(x) for x in prospects if x.verdict == "promote"],
             "fine": [prospect_json(x) for x in prospects if x.verdict == "fine"],
@@ -152,8 +233,61 @@ def build_report(
             "read": len(squad.prospects),  # youth/reserve players found, before the age filter
         },
         "current_groups": current,
-        "squad": [_player(a) for a in sorted(report.players, key=lambda a: (-a.influence, a.uid))],
+        "squad": [pj(a) for a in sorted(report.players, key=lambda a: (-a.influence, a.uid))],
+        "details": player_details(report.players)
+        | player_details([x.audit for x in prospects], with_influence=False),
+        "game_date": squad.game_date.isoformat() if squad.game_date else None,
+        "season_started": leader >= MIN_SEASON_MINUTES,
+        "leader_minutes": leader,
+        "thresholds": {  # for drawing the squad map's zones
+            "min_mentor_quality": cfg.min_mentor_quality,
+            "min_mentor_influence": cfg.min_mentor_influence,
+            "toxic_quality": cfg.toxic_quality,
+            "toxic_influence": cfg.toxic_influence,
+        },
+        "about": about(squad),
     }
+
+
+def about(squad: Squad | None = None) -> dict[str, Any]:
+    """Versions, for bug reports: the app, the save reader and the FM build of the save."""
+    try:
+        from importlib.metadata import version
+
+        reader = version("fmsave")
+    except Exception:  # noqa: BLE001 - not installed (sample squad only)
+        reader = None
+    return {
+        "app": __version__,
+        "fmsave": reader,
+        "fm_build": squad.fm_build if squad else None,
+    }
+
+
+def plan_text(r: dict[str, Any]) -> str:
+    """The plan as plain text, to paste into notes, a forum post or a message."""
+    unit = UNIT_NAMES
+    lines = [f"Mentoring plan for {r['club']}", ""]
+    for i, g in enumerate(r["groups"], 1):
+        done = "  (already set up)" if g.get("already") else ""
+        lines.append(f"Group {i}: {g['strength']}{done}")
+        for m in g["members"]:
+            who = f"{m['name']} ({m['age']}, {unit.get(m['unit'], m['unit'])})"
+            if m["role"] == "mentor":
+                lines.append(f"  Mentor  {who}, personality {m['quality']:.1f}")
+            else:
+                lines.append(f"  Mentee  {who}, {m['boost'].lower()}")
+        lines.append("")
+    if r["flagged"]:
+        names = ", ".join(f["name"] for f in r["flagged"])
+        lines += [f"Keep out of mentoring: {names}", ""]
+    promote = r["prospects"]["promote"]
+    if promote:
+        lines.append("Worth promoting:")
+        lines += [f"  {x['name']} ({x['age']}): {x['action']}" for x in promote]
+        lines.append("")
+    lines.append(f"Made with Mentoring Optimizer v{r['about']['app']}")
+    return "\n".join(lines)
 
 
 def market_json(result: MarketResult) -> dict[str, Any]:

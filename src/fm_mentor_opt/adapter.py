@@ -11,6 +11,7 @@ import os
 import re
 import statistics
 import sys
+import threading
 import unicodedata
 import warnings
 from collections import defaultdict
@@ -20,7 +21,15 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .models import Market, MarketPlayer, MentoringGroup, Personality, Player, Squad
+from .models import (
+    GameTime,
+    Market,
+    MarketPlayer,
+    MentoringGroup,
+    Personality,
+    Player,
+    Squad,
+)
 
 PERSONALITY_FIELDS = tuple(Personality.model_fields)
 
@@ -110,16 +119,122 @@ def estimate_game_date(birth_dates_and_ages: list[tuple[date, int]]) -> date | N
     return date.fromordinal(int(statistics.median(d.toordinal() + 182 for d in lows)))
 
 
-def _save_date(career_save: Any) -> date | None:
-    """Use the save's own in-game date if fmsave exposes it under a name we recognise."""
-    for name in ("game_date", "current_date", "in_game_date", "date"):
-        value = getattr(career_save, name, None)
-        value = value() if callable(value) else value
-        if isinstance(value, datetime):
-            return value.date()
-        if isinstance(value, date):
-            return value
+def _save_info(career_save: Any) -> Any:
+    """fmsave's SaveInfo (game, build, in-game date). A property now; tolerate a method."""
+    try:
+        info = getattr(career_save, "info", None)
+        return info() if callable(info) else info
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _as_date(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
     return None
+
+
+def _save_date(career_save: Any) -> date | None:
+    """The save's own in-game date. fmsave keeps it on SaveInfo.game_date."""
+    found = _as_date(getattr(_save_info(career_save), "game_date", None))
+    if found:
+        return found
+    for name in ("game_date", "current_date", "in_game_date"):  # older or test shapes
+        value = getattr(career_save, name, None)
+        try:
+            found = _as_date(value() if callable(value) else value)
+        except Exception:  # noqa: BLE001
+            found = None
+        if found:
+            return found
+    return None
+
+
+def _save_fm_build(career_save: Any) -> str | None:
+    build = getattr(_save_info(career_save), "build", None)
+    return build if isinstance(build, str) and build else None
+
+
+SEASON_KINDS = ("league", "cup", "continental")  # what adds up to a season without "overall"
+
+
+def _kind(row: Any) -> str:
+    kind = getattr(row, "kind", None)
+    return str(getattr(kind, "value", kind) or "").lower()
+
+
+def read_game_time(career_save: Any, club_uid: int, first_team: int | None) -> dict[int, GameTime]:
+    """Each player's matches for your club this season, by uid.
+
+    fmsave gives one row per competition type per team. The "overall" row is the season
+    total the squad screen shows; where a team has none, league, cup and continental rows are
+    added up instead. First-team matches count fully, the club's other teams (U21, U18,
+    reserves) go into other_minutes. Never raises: no statistics just means no game time.
+    """
+    try:
+        rows = list(career_save.player_season_stats())
+    except Exception:  # noqa: BLE001 - unsupported build or no statistics yet
+        return {}
+    teams: dict[tuple[int, Any], dict[str, list[Any]]] = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        uid = getattr(r, "player_uid", None)
+        if uid is None or getattr(r, "club_uid", None) != club_uid:
+            continue
+        teams[(uid, getattr(r, "team_id", None))][_kind(r)].append(r)
+
+    out: dict[int, GameTime] = {}
+    for (uid, team), by_kind in teams.items():
+        chosen = by_kind.get("overall") or [r for k in SEASON_KINDS for r in by_kind.get(k, [])]
+        if not chosen:
+            continue
+        minutes = sum(int(getattr(r, "minutes", 0) or 0) for r in chosen)
+        current = out.get(uid, GameTime())
+        if first_team is not None and team == first_team:
+            ratings = [getattr(r, "average_rating", None) for r in by_kind.get("overall", [])]
+            out[uid] = current.model_copy(
+                update={
+                    "starts": current.starts + sum(int(r.starts or 0) for r in chosen),
+                    "sub_apps": current.sub_apps
+                    + sum(int(getattr(r, "substitute_appearances", 0) or 0) for r in chosen),
+                    "minutes": current.minutes + minutes,
+                    "rating": next((round(x, 2) for x in ratings if x is not None), None),
+                }
+            )
+        else:
+            out[uid] = current.model_copy(update={"other_minutes": current.other_minutes + minutes})
+    return out
+
+
+def read_playing_time_promises(career_save: Any, club_uid: int) -> dict[int, date | None]:
+    """Playing-time promises you made, by player uid, with their due dates.
+
+    fmsave marks these fields unconfirmed and reads them only on some FM27 builds, so this is
+    information to show, never something the plan depends on. Never raises.
+    """
+    try:
+        rows = list(career_save.player_promises())
+    except Exception:  # noqa: BLE001 - unsupported build, or no managed club to read them for
+        return {}
+    out: dict[int, date | None] = {}
+    for r in rows:
+        kind = getattr(r, "kind", None)
+        label = getattr(getattr(kind, "label", None), "name", None)
+        if label != "PLAYING_TIME" and getattr(kind, "raw", None) != 1:
+            continue
+        if getattr(r, "club_uid", club_uid) != club_uid or getattr(r, "player_uid", None) is None:
+            continue
+        out[r.player_uid] = _as_date(getattr(r, "deadline", None))
+    return out
+
+
+def _morale(p: Any) -> str | None:
+    """fmsave's morale label ("very_good"...). None when absent or not a verified label."""
+    value = getattr(p, "morale", None)
+    if not isinstance(value, str) or not value or value == "unknown":
+        return None
+    return value
 
 
 def _personality(raw: Any) -> Personality | None:
@@ -327,38 +442,138 @@ def save_build(warning_messages: list[str]) -> str | None:
     return None
 
 
-def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
-    """Read a save. Pass club_uid when the user has told us which club is theirs."""
+class SaveLoad:
+    """A save read far enough for the plan, still open for the slower season extras.
+
+    Game time needs fmsave's season statistics, which add a fifth or so to reading a big
+    save. So the app shows the plan from `squad` straight away and calls finish() in the
+    background. Call finish() or close() exactly once: the save stays open until then.
+    """
+
+    def __init__(
+        self, career_save: Any, squad: Squad, cleanup: Callable[[], None] | None = None
+    ) -> None:
+        self._save = career_save
+        self.squad = squad
+        self._cleanup = cleanup
+        self._closed = False
+        self._lock = threading.Lock()
+
+    def finish(self) -> Squad:
+        """The squad with game time and promises added. Never raises for missing extras."""
+        with self._lock:
+            if self._closed:
+                return self.squad
+            try:
+                return with_season_extras(self._save, self.squad)
+            finally:
+                self._close()
+
+    def close(self) -> None:
+        with self._lock:
+            self._close()
+
+    def _close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            close = getattr(self._save, "close", None)
+            if callable(close):
+                close()
+        finally:
+            if self._cleanup is not None:
+                self._cleanup()
+
+
+def with_season_extras(career_save: Any, squad: Squad) -> Squad:
+    """Add this season's game time and playing-time promises to an already read squad."""
+    if squad.club_uid is None:
+        return squad
+    game_time = read_game_time(career_save, squad.club_uid, squad.team_id)
+    promises = read_playing_time_promises(career_save, squad.club_uid)
+
+    def add(p: Player) -> Player:
+        return p.model_copy(
+            update={
+                # Statistics read but no row: he hasn't played. Nothing read: unknown.
+                "game_time": game_time.get(p.uid, GameTime() if game_time else None),
+                "promised_game_time": promises.get(p.uid),
+            }
+        )
+
+    return squad.model_copy(
+        update={
+            "players": [add(p) for p in squad.players],
+            "prospects": [add(p) for p in squad.prospects],
+        }
+    )
+
+
+def start_load(
+    path: str | Path,
+    club_uid: int | None = None,
+    cleanup: Callable[[], None] | None = None,
+) -> SaveLoad:
+    """Open a save and read the plan's data. Pass club_uid when the user picked their club.
+
+    The save is left open in the returned SaveLoad. On failure it is closed again (and
+    cleanup run) before the error is raised.
+    """
+    try:
+        import fmsave
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
+
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        career_save = None
         try:
-            (
-                club_name,
-                players,
-                groups,
-                skipped,
-                left_out,
-                game_date,
-                choice,
-                team_id,
-                prospects,
-            ) = _read_save(path, club_uid)
-        except NoManagedClub as exc:
-            if exc.args and exc.args[0]:  # the save reader couldn't tell: the user picks
-                raise NoManagedClub(
-                    "The save reader couldn't tell which club you manage in this save, so "
-                    f"please pick it. Details: {exc.args[0]}"
-                ) from None
-            build = save_build([str(w.message) for w in caught])
-            raise NoManagedClub(
-                "Couldn't find the club you manage in this save. If you're between jobs, or only "
-                "manage a national team, there's no club squad to work with yet. Otherwise, this "
-                "save's FM build"
-                + (f" ({build})" if build else "")
-                + " may not be fully supported by the save reader yet. Please report it with that "
-                "build number at github.com/ziwtir/fm-mentor-optimizer/issues."
-            ) from None
-    notes = build_notes([str(w.message) for w in caught], skipped)
+            career_save = fmsave.open(str(path))
+            read = _read_save(career_save, club_uid)
+        except BaseException as exc:
+            try:
+                if career_save is not None:
+                    career_save.close()
+            finally:
+                if cleanup is not None:
+                    cleanup()
+            if isinstance(exc, NoManagedClub):
+                raise _no_club_message(exc, [str(w.message) for w in caught]) from None
+            raise
+    squad = _squad_from(read, [str(w.message) for w in caught])
+    return SaveLoad(career_save, squad, cleanup)
+
+
+def load_save(path: str | Path, club_uid: int | None = None, extras: bool = True) -> Squad:
+    """Read a save in one go. Pass club_uid when the user has told us which club is theirs."""
+    staged = start_load(path, club_uid)
+    if extras:
+        return staged.finish()
+    staged.close()
+    return staged.squad
+
+
+def _no_club_message(exc: NoManagedClub, warning_messages: list[str]) -> NoManagedClub:
+    if exc.args and exc.args[0]:  # the save reader couldn't tell: the user picks
+        return NoManagedClub(
+            "The save reader couldn't tell which club you manage in this save, so "
+            f"please pick it. Details: {exc.args[0]}"
+        )
+    build = save_build(warning_messages)
+    return NoManagedClub(
+        "Couldn't find the club you manage in this save. If you're between jobs, or only "
+        "manage a national team, there's no club squad to work with yet. Otherwise, this "
+        "save's FM build"
+        + (f" ({build})" if build else "")
+        + " may not be fully supported by the save reader yet. Please report it with that "
+        "build number at github.com/ziwtir/fm-mentor-optimizer/issues."
+    )
+
+
+def _squad_from(read: _SaveRead, warning_messages: list[str]) -> Squad:
+    club_name, choice = read.club_name, read.choice
+    notes = build_notes(warning_messages, read.skipped)
     if choice.how == "picked":
         notes.append(f"Using {club_name}, the club you picked for this save.")
     elif choice.how == "guessed":
@@ -374,15 +589,16 @@ def load_save(path: str | Path, club_uid: int | None = None) -> Squad:
         )
     return Squad(
         club_name=club_name,
-        players=players,
-        mentoring_groups=groups,
+        players=read.players,
+        mentoring_groups=read.groups,
         notes=notes,
-        left_out=left_out,
-        game_date=game_date,
-        team_id=team_id,
-        prospects=prospects,
+        left_out=read.left_out,
+        game_date=read.game_date,
+        team_id=read.team_id,
+        prospects=read.prospects,
         club_uid=choice.uid,
         club_guessed=choice.how in ("guessed", "disputed"),
+        fm_build=read.fm_build,
     )
 
 
@@ -402,100 +618,108 @@ def _club_name(career_save: Any, club_uid: int) -> str | None:
     return None
 
 
-def _read_save(
-    path: str | Path, club_uid: int | None = None
-) -> tuple[
-    str,
-    list[Player],
-    list[MentoringGroup],
-    list[str],
-    dict[str, int],
-    date | None,
-    ClubChoice,
-    int | None,
-    list[Player],
-]:
-    try:
-        import fmsave
-    except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("fmsave is not installed. Run: uv add fmsave") from exc
+@dataclass
+class _SaveRead:
+    club_name: str
+    players: list[Player]
+    groups: list[MentoringGroup]
+    skipped: list[str]
+    left_out: dict[str, int]
+    game_date: date | None
+    choice: ClubChoice
+    team_id: int | None
+    prospects: list[Player]
+    fm_build: str | None
 
-    with fmsave.open(str(path)) as career_save:
-        choice = resolve_club(career_save, club_uid)
-        club_uid, club_name = choice.uid, choice.name
 
-        everyone = list(career_save.players().where(club_uid=club_uid))
-        # FM only lets first-team players mentor or be mentored, and not players out on loan.
-        senior = first_team_id(
-            [
-                (getattr(p, "team_id", None), getattr(p, "team_slot", None), p.ability.current)
-                for p in everyone
-                if not is_loaned_out(p, club_uid)
-            ]
-        )
-        women, ours_women = womens_clubs(career_save, club_uid)
-        left_out = {"loaned_out": 0, "other_teams": 0}
-        raw_players = []
-        youth = []  # U18/U21/reserves: can't be mentored there, but could be promoted
-        for p in everyone:
-            if is_loaned_out(p, club_uid):
-                left_out["loaned_out"] += 1
-            elif senior is not None and getattr(p, "team_id", None) != senior:
-                left_out["other_teams"] += 1
-                same_side = is_womens_player(p, women) == ours_women  # not the women's team
-                if same_side and getattr(p, "age", None) is not None and p.age <= MAX_PROSPECT_AGE:
-                    youth.append(p)
-            else:
-                raw_players.append(p)
+def _read_save(career_save: Any, club_uid: int | None) -> _SaveRead:
+    """Everything the plan needs from an open save. The slower season extras come later."""
+    choice = resolve_club(career_save, club_uid)
+    club_uid, club_name = choice.uid, choice.name
 
-        dated = [
-            (p.birth_date, p.age)
+    everyone = list(career_save.players().where(club_uid=club_uid))
+    # FM only lets first-team players mentor or be mentored, and not players out on loan.
+    senior = first_team_id(
+        [
+            (getattr(p, "team_id", None), getattr(p, "team_slot", None), p.ability.current)
             for p in everyone
-            if getattr(p, "birth_date", None) and getattr(p, "age", None) is not None
+            if not is_loaned_out(p, club_uid)
         ]
-        try:
-            game_date = _save_date(career_save) or estimate_game_date(dated)
-        except Exception:  # noqa: BLE001 - an unexpected attribute shape shouldn't stop us
-            game_date = estimate_game_date(dated)
+    )
+    women, ours_women = womens_clubs(career_save, club_uid)
+    left_out = {"loaned_out": 0, "other_teams": 0}
+    raw_players = []
+    youth = []  # U18/U21/reserves: can't be mentored there, but could be promoted
+    for p in everyone:
+        if is_loaned_out(p, club_uid):
+            left_out["loaned_out"] += 1
+        elif senior is not None and getattr(p, "team_id", None) != senior:
+            left_out["other_teams"] += 1
+            same_side = is_womens_player(p, women) == ours_women  # not the women's team
+            if same_side and getattr(p, "age", None) is not None and p.age <= MAX_PROSPECT_AGE:
+                youth.append(p)
+        else:
+            raw_players.append(p)
 
-        players: list[Player] = []
-        skipped: list[str] = []
-        for p in raw_players:
-            player = _to_player(p, game_date)
-            if player is None:
-                skipped.append(p.name or p.common_name or f"uid {p.uid}")
-            else:
-                players.append(player)
-        prospects = [x for x in (_to_player(p, game_date) for p in youth) if x is not None]
+    dated = [
+        (p.birth_date, p.age)
+        for p in everyone
+        if getattr(p, "birth_date", None) and getattr(p, "age", None) is not None
+    ]
+    try:
+        game_date = _save_date(career_save) or estimate_game_date(dated)
+    except Exception:  # noqa: BLE001 - an unexpected attribute shape shouldn't stop us
+        game_date = estimate_game_date(dated)
 
-        groups = []
-        for g in career_save.mentoring():
-            if getattr(g, "club_uid", club_uid) not in (club_uid, None):
-                continue
-            if senior is not None and getattr(g, "team_id", senior) != senior:
-                continue  # a youth team's groups
-            groups.append(
-                MentoringGroup(
-                    label=g.label or f"Group {g.group_number}",
-                    member_uids=[u for u in g.member_uids if u is not None],
-                    number=getattr(g, "group_number", None),
-                )
+    def convert(p: Any) -> Player | None:
+        return _to_player(p, game_date)
+
+    players: list[Player] = []
+    skipped: list[str] = []
+    for p in raw_players:
+        player = convert(p)
+        if player is None:
+            skipped.append(p.name or p.common_name or f"uid {p.uid}")
+        else:
+            players.append(player)
+    prospects = [x for x in (convert(p) for p in youth) if x is not None]
+
+    groups = []
+    for g in career_save.mentoring():
+        if getattr(g, "club_uid", club_uid) not in (club_uid, None):
+            continue
+        if senior is not None and getattr(g, "team_id", senior) != senior:
+            continue  # a youth team's groups
+        groups.append(
+            MentoringGroup(
+                label=g.label or f"Group {g.group_number}",
+                member_uids=[u for u in g.member_uids if u is not None],
+                number=getattr(g, "group_number", None),
             )
+        )
 
-    return (
-        club_name,
-        players,
-        groups,
-        skipped,
-        left_out,
-        game_date,
-        choice,
-        senior,
-        prospects,
+    fm_build = _save_fm_build(career_save)
+
+    return _SaveRead(
+        club_name=club_name,
+        players=players,
+        groups=groups,
+        skipped=skipped,
+        left_out=left_out,
+        game_date=game_date,
+        choice=choice,
+        team_id=senior,
+        prospects=prospects,
+        fm_build=fm_build,
     )
 
 
-def _to_player(p: Any, game_date: date | None) -> Player | None:
+def _to_player(
+    p: Any,
+    game_date: date | None,
+    game_time: GameTime | None = None,
+    promised: date | None = None,
+) -> Player | None:
     """One fmsave player record as our Player, or None if key attributes couldn't be read."""
     name = p.name or p.common_name or f"uid {p.uid}"
     attrs = p.attributes
@@ -518,6 +742,9 @@ def _to_player(p: Any, game_date: date | None) -> Player | None:
         squad_status=_squad_status(p),
         years_at_club=years,
         personality=_personality(p.personality),
+        morale=_morale(p),
+        game_time=game_time,
+        promised_game_time=promised,
     )
 
 

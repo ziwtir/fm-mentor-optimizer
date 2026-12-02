@@ -8,7 +8,15 @@
 
 1. Download `FM-Mentor-Optimizer-windows.zip` from the [latest release](../../releases/latest) and extract it (right-click → Extract All).
 2. Open the extracted folder and double-click `FM-Mentor-Optimizer.exe`. Keep the files next to it; the app needs them. The app opens in its own window and lists your FM27 saves automatically. It works with Steam, Epic and Game Pass, finds saves in a Documents folder you've moved to another drive or OneDrive, and FM cloud saves. Keep saves somewhere else? Click **Add its folder** once and the app remembers it.
-3. Pick a save. Recreate the recommended groups in the game's mentoring screen.
+3. Pick a save. Work through the **To do in FM** checklist in the game's mentoring screen. Save in FM and the app reloads, ticking off the steps you've done.
+
+**Game time, at a glance.** Next to each player in the plan are this season's starts (with substitute appearances in brackets), minutes, average rating and morale. A mentee who has played under 15% of the minutes of your most-used player is marked **barely playing** in amber, so you can see who needs more football or a loan as well as a mentor. The app starts judging this once your most-used player has 450 minutes, so the first weeks of a season don't flag everyone. Click any name for the full picture: his personality attributes, why he has the say he has in the dressing room, this season's numbers, his morale and any playing-time promise you've made him. **Copy plan** puts the groups on your clipboard as text, for a note or a forum post.
+
+![A player's details next to the plan](docs/player.png)
+
+**Squad map.** Every first-team player plotted by personality against say in the dressing room. Good mentors sit top right; the players to keep away from your youngsters sit bottom right. Click a dot for that player's details.
+
+![Squad map for the sample squad](docs/squad-map.png)
 
 **Worth promoting.** FM only mentors first-team players, so a youth player has to move up to join a group. The app also looks at your U18, U21 and reserve players and tells you which ones a group would really help, and where to put them (a new group with a spare mentor, or a place in one of the recommended groups). Youngsters who already have a strong personality, or are close to their potential, are left where they are, so you only move up the ones who need it.
 
@@ -36,7 +44,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 148 tests, no save file needed
+uv run pytest                                         # 222 tests, no real save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign
@@ -45,7 +53,7 @@ uv run fm-mentor-opt debug save.fm                    # raw fields, if something
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Windows app (zip)
 ```
 
-Pushing a tag like `v0.2.0` builds the app on GitHub Actions and attaches the zip to a release.
+Pushing a tag like `v0.3.0` builds the app on GitHub Actions and attaches the zip to a release.
 
 On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
 
@@ -79,6 +87,7 @@ and keeps the best plan. Results are deterministic.
 - Local search finds a very good plan, not a proven optimum. An exact integer-programming formulation is on the roadmap.
 - Progress compares youngsters in a group with those who aren't, because personalities also change with age, coaches and the dressing room. It's a fair comparison, not proof, and small squads make the averages jumpy. It uses every check-in in the period to work out how long each youngster spent with each mentor, assuming the groups seen at a check-in were set up right after the previous one (which is what happens when you follow the plan). Keeping the app open while you play makes check-ins frequent, so this stays accurate. Each save file has its own check-ins, so a test copy or FM's backup never gets compared with your real career. Check-ins are kept in `%LOCALAPPDATA%\FM-Mentor-Optimizer\history` on your PC.
 - If fmsave can't decode a player's hidden personality (e.g. after an FM patch), that player is scored on Determination alone and the output says so.
+- Game time (this season's starts, bench appearances, minutes and rating), morale and playing-time promises are read when the save has them, but never change the plan. Game time is read in the background after the plan appears, from the copy already open, so opening a big save isn't slower. Only one save is held in memory at a time.
 
 ## Project layout
 
@@ -99,6 +108,8 @@ src/fm_mentor_opt/
   static/      the app's single page (HTML, CSS, JS, no build step)
   cli.py       command-line interface; no arguments opens the app
 tests/         pytest suite, including real HTTP tests against the server
+  test_real_reader.py  the app against the real fmsave, on tiny synthetic saves
+                       from fmsave's own test suite (tests/data, MIT licence)
 ```
 
 ## Roadmap

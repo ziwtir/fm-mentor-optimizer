@@ -7,11 +7,13 @@ Windows .exe cleanly. It only listens on 127.0.0.1, so nothing is exposed to the
 from __future__ import annotations
 
 import json
+import platform
 import shutil
 import socket
 import tempfile
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -22,6 +24,7 @@ from urllib.parse import unquote
 from . import __version__
 from .adapter import (
     NoManagedClub,
+    SaveLoad,
     find_saves,
     list_clubs,
     load_json,
@@ -29,6 +32,7 @@ from .adapter import (
     load_market_json,
     load_save,
     search_clubs,
+    start_load,
 )
 from .audit import AuditConfig
 from .desktop import Lifecycle, app_data_dir
@@ -36,7 +40,7 @@ from .history import CheckIn, History, earlier_than, sort_key
 from .market import MAX_AGE, search_market, worth_considering
 from .models import Market, Squad
 from .progress import compare
-from .report import build_report, market_json
+from .report import about, build_report, market_json, plan_text
 from .settings import Settings, folder_from_input
 
 MAX_UPLOAD = 4 * 1024**3
@@ -59,6 +63,11 @@ class AppState:
         self.club_lists: dict[str, list[dict[str, Any]]] = {}  # save path -> its clubs
         self.demo = False
         self.market: Market | None = None  # read once per loaded save, on request
+        # One save in memory at a time: a big one holds over a gigabyte while it's read. Held
+        # from opening a save until its game time is read, and for each market search.
+        self.heavy = threading.Lock()
+        self.load_id = 0  # goes up with every save opened, so late results can be dropped
+        self.extras_pending = False  # game time still being read in the background
 
 
 STABLE_SECONDS = 4.0  # FM takes a moment to finish writing a save
@@ -125,14 +134,79 @@ def _asset(name: str) -> bytes:
 
 def read_save_copy(src: Path, club_uid: int | None = None) -> Squad:
     """Read from a temporary copy so a save FM is writing to is never touched or locked."""
-    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / "save.fm"
         shutil.copyfile(src, copy)
         return load_save(copy, club_uid)
 
 
+def finish_extras(state: AppState, staged: SaveLoad, load_id: int) -> None:
+    """Background: read game time for the save just opened, then let the next read go.
+
+    Owns state.heavy, which _load acquired, and always releases it. A result for a save the
+    user has since replaced is dropped.
+    """
+    try:
+        try:
+            full: Squad | None = staged.finish()
+        except Exception:  # noqa: BLE001 - game time is optional; the plan is already up
+            staged.close()
+            full = None
+        with state.lock:
+            if state.load_id == load_id:
+                if full is not None:
+                    state.squad = full
+                state.extras_pending = False
+    finally:
+        state.heavy.release()
+
+
+TEMP_PREFIX = "fm-mentor-"
+
+
+def sweep_temp(max_age_hours: float = 12, now: float | None = None) -> int:
+    """Delete save copies left behind when the app was closed mid-read. Returns how many.
+
+    Only folders with the app's own prefix, and only old ones, so a second running copy of
+    the app never loses a save it is reading.
+    """
+    now = time.time() if now is None else now
+    removed = 0
+    try:
+        entries = list(Path(tempfile.gettempdir()).glob(TEMP_PREFIX + "*"))
+    except OSError:
+        return 0
+    for entry in entries:
+        try:
+            if entry.is_dir() and now - entry.stat().st_mtime > max_age_hours * 3600:
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def start_copy_load(src: Path, club_uid: int | None = None) -> SaveLoad:
+    """Like read_save_copy, but leaves the copy open for the season extras.
+
+    The temporary copy is deleted when the SaveLoad finishes or is closed.
+    """
+    tmp = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
+
+    def cleanup() -> None:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    try:
+        copy = tmp / "save.fm"
+        shutil.copyfile(src, copy)
+    except BaseException:
+        cleanup()
+        raise
+    return start_load(copy, club_uid, cleanup=cleanup)  # cleans up itself if it fails
+
+
 def clubs_in_copy(src: Path) -> list[dict[str, Any]]:
-    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / "save.fm"
         shutil.copyfile(src, copy)
         return list_clubs(copy)
@@ -145,7 +219,7 @@ MARKET_MIN_AGE = LIMITS["min_mentor_age"][0]
 def market_in_copy(src: Path, club_uid: int) -> Market:
     """Read the whole database from a temporary copy, like read_save_copy."""
     cfg = AuditConfig(min_mentor_age=MARKET_MIN_AGE)
-    with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / "save.fm"
         shutil.copyfile(src, copy)
         return load_market(
@@ -162,6 +236,27 @@ def budget_from(body: dict[str, Any], key: str) -> int | None:
     if value < 0:
         raise ValueError("A budget can't be negative.")
     return value
+
+
+def bug_report(message: str, exc: BaseException | None = None) -> str:
+    """What to paste into a bug report: versions, the error, and where it happened.
+
+    Frames are trimmed to package/file names, so no folder (or Windows user name) leaks into
+    a public post.
+    """
+    info = about()
+    lines = [
+        f"Mentoring Optimizer {info['app']}",
+        f"Save reader (fmsave) {info['fmsave'] or 'not installed'}",
+        f"{platform.system()} {platform.release()}, Python {platform.python_version()}",
+        "",
+        message,
+    ]
+    if exc is not None and exc.__traceback__ is not None:
+        for frame in traceback.extract_tb(exc.__traceback__)[-5:]:
+            where = "/".join(Path(frame.filename).parts[-2:])
+            lines.append(f"  at {where}:{frame.lineno} in {frame.name}")
+    return "\n".join(lines)
 
 
 def settings_from(body: dict[str, Any]) -> dict[str, int]:
@@ -194,8 +289,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
         def _json(self, payload: Any, status: int = 200) -> None:
             self._send(status, json.dumps(payload).encode(), "application/json")
 
-        def _error(self, message: str, status: int = 400) -> None:
-            self._json({"error": message}, status)
+        def _error(self, message: str, status: int = 400, exc: BaseException | None = None) -> None:
+            self._json({"error": message, "report": bug_report(message, exc)}, status)
 
         def _body_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or 0)
@@ -216,6 +311,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report["club_guessed"] = bool(state.source_path and squad.club_guessed)
                 report["path"] = str(state.source_path) if state.source_path else None
                 report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
+                report["plan_text"] = plan_text(report)
+                report["extras_pending"] = state.extras_pending
             self._json(report)
 
         def _load(
@@ -230,38 +327,58 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             mtime = (
                 path.stat().st_mtime if path else None
             )  # before reading, so we don't miss a save
+            state.heavy.acquire()  # one save in memory at a time: wait for any read still going
+            staged: SaveLoad | None = None
+            handed_over = False  # True once the extras thread owns the lock and the save
             try:
-                squad = loader()
-            except NoManagedClub as exc:
-                if path is None:  # an uploaded copy: we can't search it again later
-                    return self._error(f"{exc} Pick the save from the list instead.")
-                # Ask the user which club is theirs instead of stopping here.
-                return self._json(
-                    {"error": str(exc), "need_club": True, "path": str(path)},
-                    HTTPStatus.CONFLICT,
-                )
-            except ValueError as exc:
-                return self._error(str(exc))
-            except Exception as exc:  # noqa: BLE001 - shown to the user, not swallowed
-                return self._error(
-                    "Couldn't read this save. If FM27 was just patched, the save reader may "
-                    f"need an update. Details: {type(exc).__name__}: {exc}",
-                    HTTPStatus.UNPROCESSABLE_ENTITY,
-                )
-            with state.lock:
-                baseline = state.baseline_id if keep_baseline else None
-                state.squad, state.source, state.baseline_id = squad, source, baseline
-                state.source_path, state.loaded_mtime = path, mtime
-                state.demo, state.market = demo, None
-                if demo:
-                    state.checkins = demo_checkins(squad)
-                    state.current = state.checkins[-1]
-                else:
-                    try:
-                        state.current = state.history.record(squad, source)
-                        state.checkins = state.history.all(squad.club_name, source=source)
-                    except OSError:  # can't write the history folder: still show the plan
-                        state.current, state.checkins = None, []
+                try:
+                    result = loader()
+                except NoManagedClub as exc:
+                    if path is None:  # an uploaded copy: we can't search it again later
+                        return self._error(f"{exc} Pick the save from the list instead.")
+                    # Ask the user which club is theirs instead of stopping here.
+                    return self._json(
+                        {"error": str(exc), "need_club": True, "path": str(path)},
+                        HTTPStatus.CONFLICT,
+                    )
+                except ValueError as exc:
+                    return self._error(str(exc))
+                except Exception as exc:  # noqa: BLE001 - shown to the user, not swallowed
+                    return self._error(
+                        "Couldn't read this save. If FM27 was just patched, the save reader may "
+                        f"need an update. Details: {type(exc).__name__}: {exc}",
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
+                        exc,
+                    )
+                staged = result if isinstance(result, SaveLoad) else None
+                squad = staged.squad if staged is not None else result
+                with state.lock:
+                    state.load_id += 1
+                    load_id = state.load_id
+                    state.extras_pending = staged is not None
+                    baseline = state.baseline_id if keep_baseline else None
+                    state.squad, state.source, state.baseline_id = squad, source, baseline
+                    state.source_path, state.loaded_mtime = path, mtime
+                    state.demo, state.market = demo, None
+                    if demo:
+                        state.checkins = demo_checkins(squad)
+                        state.current = state.checkins[-1]
+                    else:
+                        try:
+                            state.current = state.history.record(squad, source)
+                            state.checkins = state.history.all(squad.club_name, source=source)
+                        except OSError:  # can't write the history folder: still show the plan
+                            state.current, state.checkins = None, []
+                if staged is not None:
+                    threading.Thread(
+                        target=finish_extras, args=(state, staged, load_id), daemon=True
+                    ).start()
+                    handed_over = True
+            finally:
+                if not handed_over:
+                    if staged is not None:
+                        staged.close()
+                    state.heavy.release()
             self._analysis(settings)
 
         # ------------------------------------------------------------ routes
@@ -274,6 +391,9 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._json(save_status(state))
             if self.path == "/api/saves":
                 return self._saves()
+            if self.path == "/api/extras":  # is game time still being read?
+                with state.lock:
+                    return self._json({"pending": state.extras_pending, "load_id": state.load_id})
             self._error("Not found", HTTPStatus.NOT_FOUND)
 
         def _saves(self) -> None:
@@ -321,7 +441,9 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     state.settings.remember_club(path, uid, str(club.get("name", "")))
                 else:
                     uid = state.settings.club_for(path)
-                return self._load(lambda: read_save_copy(path, uid), path.name, settings, path=path)
+                return self._load(
+                    lambda: start_copy_load(path, uid), path.name, settings, path=path
+                )
             if self.path == "/api/forget-club":
                 state.settings.forget_club(Path(str(body.get("path", ""))))
                 return self._json({"ok": True})
@@ -338,7 +460,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._error("The save file has been moved or deleted.")
                 uid = state.settings.club_for(path)
                 return self._load(
-                    lambda: read_save_copy(path, uid),
+                    lambda: start_copy_load(path, uid),
                     source,
                     settings,
                     path=path,
@@ -359,7 +481,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
         def _market(self, body: dict[str, Any], settings: dict[str, int]) -> None:
             with state.lock:
                 squad, market, path = state.squad, state.market, state.source_path
-                demo = state.demo
+                demo, load_id = state.demo, state.load_id
             if squad is None:
                 return self._error("Open a save first.", HTTPStatus.CONFLICT)
             if market is None:
@@ -373,15 +495,17 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._error("Open the save again, then search the market.")
                 else:
                     try:
-                        market = market_in_copy(path, squad.club_uid)
+                        with state.heavy:  # after any game time still being read
+                            market = market_in_copy(path, squad.club_uid)
                     except Exception as exc:  # noqa: BLE001 - shown to the user
                         return self._error(
                             "Couldn't search this save's players. "
                             f"Details: {type(exc).__name__}: {exc}",
                             HTTPStatus.UNPROCESSABLE_ENTITY,
+                            exc,
                         )
                 with state.lock:
-                    if state.squad is squad:  # the user didn't open another save meanwhile
+                    if state.load_id == load_id:  # the user didn't open another save meanwhile
                         state.market = market
             try:
                 if "budget" in body:
@@ -434,7 +558,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return self._error("Drop an FM save file (it ends in .fm).")
             if not 0 < length <= MAX_UPLOAD:
                 return self._error("That file is empty or too large to be a save.")
-            with tempfile.TemporaryDirectory(prefix="fm-mentor-") as tmp:
+            with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
                 dest = Path(tmp) / "save.fm"
                 with dest.open("wb") as f:
                     remaining = length
