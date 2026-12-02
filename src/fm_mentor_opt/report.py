@@ -233,6 +233,7 @@ def build_report(
             "read": len(squad.prospects),  # youth/reserve players found, before the age filter
         },
         "current_groups": current,
+        "groups_read": squad.groups_read,
         "squad": [pj(a) for a in sorted(report.players, key=lambda a: (-a.influence, a.uid))],
         "details": player_details(report.players)
         | player_details([x.audit for x in prospects], with_influence=False),

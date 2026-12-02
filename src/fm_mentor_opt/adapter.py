@@ -317,25 +317,6 @@ def choose_club(career_save: Any, clubs: list[Any]) -> Any:
     return max(clubs, key=lambda c: (c.club_uid in with_mentoring, squad_size(c)))
 
 
-def guess_managed_club(career_save: Any) -> tuple[int | None, str | None]:
-    """Fallback when managed_clubs() comes back empty.
-
-    fmsave only stores mentoring groups, tactics, selections and training for the club you
-    manage, so whichever club those rows belong to is almost certainly yours.
-    """
-    for table in ("mentoring", "tactics", "selections", "training"):
-        try:
-            rows = list(getattr(career_save, table)())
-        except Exception:  # noqa: BLE001 - a table this build can't read: try the next one
-            continue
-        for row in rows:
-            uid = getattr(row, "club_uid", None)
-            if uid is not None:
-                name = getattr(row, "club_name", None) or _club_name(career_save, uid)
-                return uid, name or "My Club"
-    return None, None
-
-
 def is_loaned_out(p: Any, club_uid: int) -> bool:
     return (
         bool(getattr(p, "on_loan", False)) and getattr(p, "loan_parent_club_uid", None) == club_uid
@@ -365,44 +346,31 @@ def disputed_club_uids(message: str) -> list[int]:
 def settle_club(career_save: Any, candidates: list[int]) -> tuple[int | None, str | None]:
     """Which club the user manages, when the save reader couldn't say for sure.
 
-    Mentoring groups are only stored for the clubs humans manage, so they decide first. Then,
-    of the clubs fmsave named, the only one with players. If more than one has players (in
-    an online save, the other one is usually a friend's club), the user is asked: picking the
-    bigger squad would be a coin toss. With no clubs named, the other club-only tables.
+    Only the clubs named in the reader's error are candidates. Nothing else in the save can
+    tell them apart: fmsave reads mentoring groups, tactics and training only for the club it
+    confirms the manager runs, so in this situation those raise the same error. What's left
+    is which candidates have a squad. Exactly one: that's the club. More than one (in an
+    online save the other is usually a friend's club) or none: the user is asked, because
+    picking the bigger squad would be a coin toss.
     """
-    try:
-        mentoring = []
-        for g in career_save.mentoring():
-            uid = getattr(g, "club_uid", None)
-            if uid is not None and uid not in mentoring:
-                mentoring.append(uid)
-    except Exception:  # noqa: BLE001 - mentoring unreadable on this build
-        mentoring = []
-    named = [uid for uid in candidates if uid in mentoring]
-    if len(named) == 1:
-        return named[0], _club_name(career_save, named[0])
-    if len(mentoring) == 1:
-        return mentoring[0], _club_name(career_save, mentoring[0])
 
-    def squad_size(uid: int) -> int:
+    def has_squad(uid: int) -> bool:
         try:
-            return sum(1 for _ in career_save.players().where(club_uid=uid))
+            return any(True for _ in career_save.players().where(club_uid=uid))
         except Exception:  # noqa: BLE001
-            return 0
+            return False
 
-    with_players = [uid for uid in candidates if squad_size(uid) > 0]
+    with_players = [uid for uid in candidates if has_squad(uid)]
     if len(with_players) == 1:
         return with_players[0], _club_name(career_save, with_players[0])
-    if len(with_players) > 1:
-        return None, None  # two real clubs and nothing to tell them apart: ask the user
-    return guess_managed_club(career_save)
+    return None, None
 
 
 @dataclass
 class ClubChoice:
     uid: int
     name: str
-    how: str  # "managed", "picked" (by the user), "guessed" or "disputed"
+    how: str  # "managed", "picked" (by the user) or "disputed" (settled from the reader's error)
     problem: str | None = None  # what fmsave said, when it couldn't tell
 
 
@@ -410,8 +378,8 @@ def resolve_club(career_save: Any, club_uid: int | None = None) -> ClubChoice:
     """The club to read: the one the user picked, else the one the save says they manage.
 
     fmsave can raise instead of answering, for example when the manager's contract and the
-    save summary name different clubs. Players, clubs and mentoring groups don't depend on
-    that answer, so the app settles it from them rather than refusing to open the save.
+    save summary name different clubs. Players and clubs don't depend on that answer, so the
+    app settles it from them rather than refusing to open the save.
 
     Raises:
         NoManagedClub: Nothing in the save says which club is yours. The user picks it.
@@ -431,7 +399,7 @@ def resolve_club(career_save: Any, club_uid: int | None = None) -> ClubChoice:
     uid, name = settle_club(career_save, candidates)
     if uid is None:
         raise NoManagedClub(problem)
-    return ClubChoice(uid, name or "My Club", "disputed" if candidates else "guessed", problem)
+    return ClubChoice(uid, name or "My Club", "disputed", problem)
 
 
 def save_build(warning_messages: list[str]) -> str | None:
@@ -576,16 +544,16 @@ def _squad_from(read: _SaveRead, warning_messages: list[str]) -> Squad:
     notes = build_notes(warning_messages, read.skipped)
     if choice.how == "picked":
         notes.append(f"Using {club_name}, the club you picked for this save.")
-    elif choice.how == "guessed":
-        notes.append(
-            f"The save didn't say which club you manage, so the app used {club_name}, the club "
-            "your mentoring groups and tactics belong to. If that's wrong, click Not your club?"
-        )
     elif choice.how == "disputed":
         notes.append(
-            f"The save names two different clubs as yours, so the app used {club_name}, going "
-            "by your mentoring groups or which club has a squad. If that's wrong, click "
-            "Not your club?"
+            f"The save names two different clubs as yours, so the app used {club_name}, the "
+            "only one of them with a squad. If that's wrong, click Not your club?"
+        )
+    if not read.groups_read:
+        notes.append(
+            "The save reader couldn't read your current mentoring groups from this save, so "
+            "the To do list can't tick off groups you've already set up or say which to break "
+            "up. The recommended groups don't depend on them."
         )
     return Squad(
         club_name=club_name,
@@ -597,8 +565,9 @@ def _squad_from(read: _SaveRead, warning_messages: list[str]) -> Squad:
         team_id=read.team_id,
         prospects=read.prospects,
         club_uid=choice.uid,
-        club_guessed=choice.how in ("guessed", "disputed"),
+        club_guessed=choice.how == "disputed",
         fm_build=read.fm_build,
+        groups_read=read.groups_read,
     )
 
 
@@ -630,6 +599,37 @@ class _SaveRead:
     team_id: int | None
     prospects: list[Player]
     fm_build: str | None
+    groups_read: bool = True
+
+
+def read_current_groups(
+    career_save: Any, club_uid: int, senior: int | None
+) -> list[MentoringGroup] | None:
+    """The mentoring groups set up at the club's first team, or None if they can't be read.
+
+    fmsave reads groups only for the club it confirms the manager runs. In some online saves
+    it can't confirm one (the manager's contract and the save summary name different clubs),
+    and then mentoring() raises the same error even after the user has picked their club.
+    The plan doesn't need the current groups, so that must not stop the save opening.
+    """
+    try:
+        rows = list(career_save.mentoring())
+    except Exception:  # noqa: BLE001 - optional: the plan works without them
+        return None
+    groups = []
+    for g in rows:
+        if getattr(g, "club_uid", club_uid) not in (club_uid, None):
+            continue
+        if senior is not None and getattr(g, "team_id", senior) != senior:
+            continue  # a youth team's groups
+        groups.append(
+            MentoringGroup(
+                label=g.label or f"Group {g.group_number}",
+                member_uids=[u for u in g.member_uids if u is not None],
+                number=getattr(g, "group_number", None),
+            )
+        )
+    return groups
 
 
 def _read_save(career_save: Any, club_uid: int | None) -> _SaveRead:
@@ -684,26 +684,13 @@ def _read_save(career_save: Any, club_uid: int | None) -> _SaveRead:
             players.append(player)
     prospects = [x for x in (convert(p) for p in youth) if x is not None]
 
-    groups = []
-    for g in career_save.mentoring():
-        if getattr(g, "club_uid", club_uid) not in (club_uid, None):
-            continue
-        if senior is not None and getattr(g, "team_id", senior) != senior:
-            continue  # a youth team's groups
-        groups.append(
-            MentoringGroup(
-                label=g.label or f"Group {g.group_number}",
-                member_uids=[u for u in g.member_uids if u is not None],
-                number=getattr(g, "group_number", None),
-            )
-        )
-
+    groups = read_current_groups(career_save, club_uid, senior)
     fm_build = _save_fm_build(career_save)
 
     return _SaveRead(
         club_name=club_name,
         players=players,
-        groups=groups,
+        groups=groups or [],
         skipped=skipped,
         left_out=left_out,
         game_date=game_date,
@@ -711,6 +698,7 @@ def _read_save(career_save: Any, club_uid: int | None) -> _SaveRead:
         team_id=senior,
         prospects=prospects,
         fm_build=fm_build,
+        groups_read=groups is not None,
     )
 
 
@@ -1097,8 +1085,13 @@ def dump_debug(path: str | Path, club_uid: int | None = None) -> dict[str, Any]:
                 ]
             )
 
-            groups = []
-            for g in career_save.mentoring():
+            groups: list[dict[str, Any]] = []
+            try:
+                rows = list(career_save.mentoring())
+                groups_problem = None
+            except Exception as exc:  # noqa: BLE001 - the dump must show what it can
+                rows, groups_problem = [], f"{type(exc).__name__}: {exc}"
+            for g in rows:
                 uids = list(g.member_uids)
                 groups.append(
                     {
@@ -1148,6 +1141,7 @@ def dump_debug(path: str | Path, club_uid: int | None = None) -> dict[str, Any]:
                     for team_id, ps in teams.items()
                 },
                 "mentoring_groups": groups,
+                "mentoring_groups_problem": groups_problem,
                 "loans": loans,
                 "warnings": [str(w.message)[:300] for w in caught],
             }

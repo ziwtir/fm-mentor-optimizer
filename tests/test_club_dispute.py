@@ -1,8 +1,11 @@
-"""fmsave can refuse to say which club you manage. The app settles it from the rest of the save.
+"""fmsave can refuse to say which club you manage. The app still opens the save.
 
-The real report (FM27, one human manager): fmsave found the manager's contract at one club and
-the save summary (the header FM shows on the load screen) pointing at another, and raised
-instead of guessing. Players, clubs and mentoring groups don't depend on that answer.
+The real report (FM27 online save with a custom database): fmsave found the manager's contract
+at one club and the save summary (the header FM shows on the load screen) pointing at another,
+a friend's club, and raised instead of guessing. Players and clubs don't depend on that answer.
+Mentoring groups, tactics and training do: fmsave reads them only for the club it confirms,
+so they raise the same error, even after the user picks their club. The fake save in conftest
+behaves the same way.
 """
 
 import json
@@ -60,17 +63,19 @@ def test_reads_the_uids_out_of_the_error():
 
 
 @pytest.mark.parametrize("club", [CONTRACT, SUMMARY])
-def test_mentoring_groups_decide(fake_fmsave, club):
+def test_the_only_named_club_with_a_squad_is_used(fake_fmsave, club):
     other = SUMMARY if club == CONTRACT else CONTRACT
-    players = squad_at(club) + [fake_player(9, "Elsewhere", 28, BORN, "dc", club_uid=other)]
+    players = squad_at(club) + [fake_player(9, "Elsewhere", 28, BORN, "dc", club_uid=42)]
     fake_fmsave(players, [group_at(club)], clubs=REPORTED, all_clubs=CLUBS)
 
     squad = load_save("save.fm")
-    assert squad.club_uid == club and squad.club_guessed
+    assert squad.club_uid == club and squad.club_guessed and other != club
     assert squad.club_name == {CONTRACT: "Created FC", SUMMARY: "Original FC"}[club]
     assert [p.name for p in squad.players] == ["Vet", "Kid"]
-    assert len(squad.mentoring_groups) == 1
+    # The groups exist in the save, but the reader won't give them without a confirmed club.
+    assert squad.mentoring_groups == [] and not squad.groups_read
     assert any("two different clubs" in n and "Not your club?" in n for n in squad.notes)
+    assert any("couldn't read your current mentoring groups" in n for n in squad.notes)
 
 
 def test_without_mentoring_groups_the_club_with_a_squad_wins(fake_fmsave):
@@ -80,19 +85,22 @@ def test_without_mentoring_groups_the_club_with_a_squad_wins(fake_fmsave):
     assert squad.club_guessed
 
 
-def test_online_save_with_two_squads_and_no_groups_asks_the_user(fake_fmsave):
-    # The real follow-up: an online save, no mentoring groups yet, and the club the save
-    # summary named was a friend's. Both clubs have squads, so guessing could pick his.
+def test_online_save_with_two_squads_asks_the_user_then_opens(fake_fmsave):
+    # The real follow-up: an online save, and the club the save summary named was a
+    # friend's. Both clubs have squads, so guessing could pick his. Once the user picks,
+    # the save must open, although fmsave still won't read the mentoring groups.
     friend = [fake_player(20 + i, "Friend", 25, BORN, "dc", club_uid=SUMMARY) for i in range(5)]
     fake_fmsave([*squad_at(CONTRACT), *friend], [], clubs=REPORTED, all_clubs=CLUBS)
     with pytest.raises(NoManagedClub) as caught:
         load_save("save.fm")
     assert "please pick it" in str(caught.value)
-    assert load_save("save.fm", club_uid=CONTRACT).club_name == "Created FC"
+    squad = load_save("save.fm", club_uid=CONTRACT)
+    assert squad.club_name == "Created FC" and [p.name for p in squad.players] == ["Vet", "Kid"]
+    assert not squad.groups_read
 
 
-def test_mentoring_at_both_clubs_asks_the_user(fake_fmsave):
-    # Both managers in an online save set up groups: mentoring can't tell them apart either.
+def test_groups_at_both_clubs_still_ask_the_user(fake_fmsave):
+    # Both managers in an online save set up groups: fmsave reads neither, so they can't help.
     players = squad_at(CONTRACT) + [fake_player(9, "Friend", 25, BORN, "dc", club_uid=SUMMARY)]
     groups = [group_at(CONTRACT), group_at(SUMMARY)]
     fake_fmsave(players, groups, clubs=REPORTED, all_clubs=CLUBS)
@@ -100,12 +108,12 @@ def test_mentoring_at_both_clubs_asks_the_user(fake_fmsave):
         load_save("save.fm")
 
 
-def test_mentoring_at_a_third_club_still_decides(fake_fmsave):
-    # Mentoring is only stored for the club you manage, so it outranks the error's guesses.
+def test_a_club_the_error_didnt_name_is_never_chosen(fake_fmsave):
+    # A big squad somewhere else says nothing about whose club it is.
     third = [NS(uid=42, name="Third FC"), *CLUBS]
-    players = squad_at(42) + [fake_player(9, "Big", 28, BORN, "dc", club_uid=CONTRACT)]
-    fake_fmsave(players, [group_at(42)], clubs=REPORTED, all_clubs=third)
-    assert load_save("save.fm").club_uid == 42
+    fake_fmsave(squad_at(42), [group_at(42)], clubs=REPORTED, all_clubs=third)
+    with pytest.raises(NoManagedClub):
+        load_save("save.fm")
 
 
 def test_nothing_to_go_on_asks_the_user(fake_fmsave):
@@ -116,20 +124,31 @@ def test_nothing_to_go_on_asks_the_user(fake_fmsave):
     assert "couldn't tell which club you manage" in message and "2000183626" in message
 
 
-def test_a_club_the_user_picked_never_asks_fmsave(fake_fmsave):
-    fake_fmsave(squad_at(CONTRACT), [], clubs=REPORTED, all_clubs=CLUBS)
+def test_a_club_the_user_picked_opens_though_its_groups_cant_be_read(fake_fmsave):
+    # Exactly the v0.3.0 report: the club picked by hand, and groups the reader refuses.
+    fake_fmsave(squad_at(CONTRACT), [group_at(CONTRACT)], clubs=REPORTED, all_clubs=CLUBS)
     squad = load_save("save.fm", club_uid=CONTRACT)
     assert squad.club_name == "Created FC" and not squad.club_guessed
+    assert [p.name for p in squad.players] == ["Vet", "Kid"]
+    assert squad.mentoring_groups == [] and not squad.groups_read
     assert any("the club you picked" in n for n in squad.notes)
+    assert any("couldn't read your current mentoring groups" in n for n in squad.notes)
 
 
-def test_other_errors_without_uids_fall_back_to_mentoring(fake_fmsave):
+def test_other_errors_without_uids_ask_the_user(fake_fmsave):
     vague = ReaderCheckError("save.fm: section 'humans': something else went wrong")
     fake_fmsave(squad_at(7), [group_at(7)], clubs=vague)
+    with pytest.raises(NoManagedClub) as caught:
+        load_save("save.fm")
+    assert "something else went wrong" in str(caught.value)
+    assert load_save("save.fm", club_uid=7).club_uid == 7
+
+
+def test_groups_read_normally_when_the_club_is_confirmed(fake_fmsave):
+    fake_fmsave(squad_at(7), [group_at(7)])
     squad = load_save("save.fm")
-    assert squad.club_uid == 7 and squad.club_guessed
-    assert not any("two different clubs" in n for n in squad.notes)  # not what it said
-    assert any("didn't say which club" in n for n in squad.notes)
+    assert squad.groups_read and len(squad.mentoring_groups) == 1
+    assert not any("current mentoring groups" in n for n in squad.notes)
 
 
 def test_debug_dump_survives_it(fake_fmsave):
@@ -137,6 +156,9 @@ def test_debug_dump_survives_it(fake_fmsave):
     dump = dump_debug("save.fm")
     assert dump["club_uid"] == CONTRACT and dump["club_found_by"] == "disputed"
     assert "2000183626" in dump["club_problem"]
+    assert dump["mentoring_groups"] == []
+    assert "2000183626" in dump["mentoring_groups_problem"]
+    assert dump_debug("save.fm", club_uid=CONTRACT)["club_found_by"] == "picked"
 
 
 def test_market_still_works_without_the_saves_budget(fake_fmsave):
@@ -168,7 +190,8 @@ def test_app_opens_the_save_and_offers_not_your_club(app, fake_fmsave):
     report = json.loads(body)
     assert status == 200, report
     assert report["club"] == "Created FC" and report["club_guessed"]
-    assert not report["club_picked"]
+    assert not report["club_picked"] and report["groups_read"] is False
+    assert report["current_groups"] == []
 
 
 def test_app_asks_for_the_club_when_it_cant_tell(app, fake_fmsave):
@@ -188,3 +211,4 @@ def test_app_asks_for_the_club_when_it_cant_tell(app, fake_fmsave):
     report = json.loads(body)
     assert status == 200 and report["club"] == "Real FC" and report["club_picked"]
     assert [p["name"] for p in report["squad"]] == ["Vet", "Kid"]
+    assert report["groups_read"] is False

@@ -125,6 +125,49 @@ def test_manager_between_jobs_is_a_clear_message(between_jobs):
     assert "between jobs" in str(caught.value)
 
 
+def disputed(monkeypatch, contract=5001, summary=5201835):
+    """The v0.3.0 report, with this save's club: an online save whose manager's contract and
+    save summary name different clubs. fmsave then raises for its managed club and for what
+    it reads through it, mentoring groups included, even once the user has picked a club."""
+    import fmsave._save as reader
+
+    def refuse(*args, **kwargs):
+        raise fmsave.ReaderCheckError(
+            "save.fm: section 'humans': the first human manager's contract names club uid "
+            f"{contract}, but the save summary links the manager to club uid {summary}, so the "
+            "save layout differs from what fmsave expects. Please report it at "
+            "https://github.com/rhiever/fmsave/issues"
+        )
+
+    monkeypatch.setattr(reader, "resolve_managed_clubs", refuse)
+
+
+def test_online_save_dispute_still_opens(career, monkeypatch):
+    disputed(monkeypatch)
+    squad = load(career)
+    assert (squad.club_uid, squad.club_name) == (5001, "Northbridge FC") and squad.club_guessed
+    assert [p.name for p in squad.players] == ["Sam Sample"]
+    assert not squad.groups_read and squad.mentoring_groups == []
+    assert plan_text(build_report(squad))  # the plan works without the current groups
+    market = load_market(career, 5001, 18, 40)
+    assert (market.transfer_budget, market.wage_room) == (None, None)  # typed in instead
+
+
+def test_online_save_dispute_with_two_squads_opens_once_picked(career, monkeypatch):
+    # The other named club has a squad too, so the app asks, and the pick must then open.
+    disputed(monkeypatch, summary=5002)
+    with pytest.raises(NoManagedClub):
+        load(career)
+    squad = load(career, club_uid=5001)
+    assert squad.club_name == "Northbridge FC" and not squad.groups_read
+    dump = dump_debug(career, club_uid=5001)
+    assert dump["mentoring_groups"] == [] and "5002" in dump["mentoring_groups_problem"]
+
+
+def test_groups_are_read_when_the_club_is_confirmed(career):
+    assert load(career).groups_read
+
+
 def test_the_app_opens_it(tmp_path, career):
     from test_web import call
 

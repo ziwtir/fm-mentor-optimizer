@@ -79,11 +79,24 @@ class FakeSave:
         self.managed_clubs()
         return FakeTable()
 
+    def player_promises(self):
+        self.managed_clubs()
+        return FakeTable()
+
     def players(self):
         return FakeTable(self._p)
 
     def mentoring(self):
+        # fmsave reads groups only for the club it confirms the manager runs: when it can't
+        # say (managed_clubs raises) mentoring raises the same error, and with no managed
+        # club there are no groups to read.
+        if not self.managed_clubs():
+            return FakeTable()
         return self._g
+
+    def training(self):
+        self.managed_clubs()
+        return FakeTable()
 
     def clubs(self):
         return FakeTable(self._all)

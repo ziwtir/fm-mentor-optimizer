@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from fm_mentor_opt.adapter import first_team_id, load_save
+from fm_mentor_opt.adapter import NoManagedClub, first_team_id, load_save
 
 POSITION_FIELDS = ["gk", "sw", "dl", "dc", "dr", "dm", "ml", "mc", "mr", "aml", "amc", "amr",
                    "stc", "wbl", "wbr"]  # fmt: skip
@@ -91,8 +91,9 @@ def test_between_jobs_gives_clear_error(fake_fmsave):
     assert "issues" in str(err.value)  # tells the user where to report it
 
 
-def test_finds_the_club_from_mentoring_groups_when_managed_clubs_is_empty(fake_fmsave):
-    # A user's save returned no managed club; the club's mentoring groups still give it away.
+def test_no_managed_club_asks_the_user(fake_fmsave):
+    # Between jobs, or a save that names no club: fmsave then has no mentoring groups,
+    # tactics or training to read either, so nothing in the save says whose club is whose.
     players = [
         fake_player(1, "Vet", 31, date(1996, 2, 1), "mc"),
         fake_player(2, "Kid", 17, date(2010, 3, 1), "stc", personality=9),
@@ -100,10 +101,12 @@ def test_finds_the_club_from_mentoring_groups_when_managed_clubs_is_empty(fake_f
     ]
     groups = [NS(club_uid=7, club_name="Test United", label="", group_number=1, member_uids=(1, 2))]
     fake_fmsave(players, groups, clubs=[])
-    squad = load_save("career.fm")
+    with pytest.raises(NoManagedClub):
+        load_save("career.fm")
+    squad = load_save("career.fm", club_uid=7)
     assert squad.club_name == "Test United"
     assert [p.name for p in squad.players] == ["Vet", "Kid"]
-    assert any("didn't say which club you manage" in n for n in squad.notes)
+    assert squad.groups_read and squad.mentoring_groups == []  # read fine: there are none
 
 
 def test_only_first_team_players_are_used(fake_fmsave):

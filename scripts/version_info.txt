@@ -2,8 +2,8 @@
 # An .exe with no publisher details looks more suspicious to antivirus heuristics.
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(0, 3, 0, 0),
-    prodvers=(0, 3, 0, 0),
+    filevers=(0, 3, 1, 0),
+    prodvers=(0, 3, 1, 0),
     mask=0x3F,
     flags=0x0,
     OS=0x40004,
@@ -16,12 +16,12 @@ VSVersionInfo(
       StringTable('040904B0', [
         StringStruct('CompanyName', 'Ritwiz Aryan'),
         StringStruct('FileDescription', 'FM Mentoring Optimizer'),
-        StringStruct('FileVersion', '0.3.0'),
+        StringStruct('FileVersion', '0.3.1'),
         StringStruct('InternalName', 'FM-Mentor-Optimizer'),
         StringStruct('LegalCopyright', 'Copyright (c) 2026 Ritwiz Aryan. MIT License.'),
         StringStruct('OriginalFilename', 'FM-Mentor-Optimizer.exe'),
         StringStruct('ProductName', 'FM Mentoring Optimizer'),
-        StringStruct('ProductVersion', '0.3.0'),
+        StringStruct('ProductVersion', '0.3.1'),
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])]),

@@ -73,6 +73,9 @@ class Squad(BaseModel):
     club_uid: int | None = None  # the club's id in the save, so it can be read again
     club_guessed: bool = False  # the save didn't say for sure which club is the user's
     fm_build: str | None = None  # the FM version that wrote the save, e.g. "27.1.1+2412345"
+    # False when the save reader couldn't give the current mentoring groups (it reads them
+    # only for a club it can confirm, which fails in some online saves). The plan still works.
+    groups_read: bool = True
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}

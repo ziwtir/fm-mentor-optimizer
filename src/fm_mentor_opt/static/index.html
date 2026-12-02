@@ -402,7 +402,7 @@ footer p { margin: 4px 0; max-width: 100ch; }
             <div class="main">
               <section class="card" id="todo-block">
                 <h2>To do in FM</h2>
-                <p class="sub">Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.</p>
+                <p class="sub" id="todo-sub">Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.</p>
                 <ol class="todo" id="todo"></ol>
               </section>
               <section aria-labelledby="groups-title">
@@ -883,6 +883,9 @@ function renderTodo(r) {
     steps.push({ done: g.already, html: `<b>Group ${i + 1}:</b> ${esc(nameList(mentors))} with ${esc(nameList(mentees))}${g.already ? ". Already set up" : ""}.` });
   });
   $("todo-block").hidden = !steps.length;
+  $("todo-sub").textContent = r.groups_read === false
+    ? "Your current groups couldn't be read from this save, so these steps can't tick themselves off. Set the groups up as listed."
+    : "Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.";
   const left = steps.filter((s) => !s.done).length;
   $("todo").innerHTML = steps.map((s) => `<li class="${s.done ? "done" : ""}"><span class="box" aria-hidden="true">${s.done ? `<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3" fill="none" stroke="#0a1119" stroke-width="2"/></svg>` : ""}</span><span><span class="sr">${s.done ? "Done: " : "To do: "}</span>${s.html}</span></li>`).join("")
     + (left === 0 && steps.length ? `<li><p class="allset">Everything is set up. Reload after your next save to check it stays that way.</p></li>` : "");
