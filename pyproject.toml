@@ -1,12 +1,12 @@
 [project]
 name = "fm-mentor-opt"
-version = "0.3.1"
+version = "0.3.2"
 description = "Football Manager 27 mentoring-group optimizer: audits squad personalities and builds better mentoring groups from your save."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
-    "fmsave>=0.17.0",
+    "fmsave>=0.18.1",
     "pydantic>=2.6",
     "pywebview>=5.4; sys_platform == 'win32'",  # native app window on Windows
 ]
@@ -24,6 +24,11 @@ dev = [
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+# fmsave 0.18.1 plus a small patch so FM27 27.2 saves read their mentoring groups again.
+# See vendor/fmsave/README.md. Remove this once an fmsave release reads 27.2 saves itself.
+[tool.uv.sources]
+fmsave = { path = "vendor/fmsave", editable = false }
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -37,6 +42,7 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

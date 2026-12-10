@@ -68,7 +68,7 @@ def test_reads_players_and_groups(fake_fmsave):
     assert kid.squad_status == "youngster"
     assert kid.personality.professionalism == 9
     assert vet.years_at_club is not None and vet.years_at_club > 2
-    assert squad.mentoring_groups[0].label == "Group 1"
+    assert squad.mentoring_groups[0].label == "Mentoring Group 1"  # what FM shows
     assert squad.mentoring_groups[0].member_uids == [1, 2]
     assert squad.mentoring_groups[0].number == 1  # FM's own id for the group
     assert squad.team_id == 70

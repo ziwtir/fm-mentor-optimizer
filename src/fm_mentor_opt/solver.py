@@ -12,15 +12,23 @@ Constraints: each group has 3..max_group_size players (FM27 allows exactly 3), w
 
 Search
 ------
-1. For every possible number of groups k, seed k groups with the k best mentors.
+1. For every possible number of groups k, seed k groups with the k best mentors. With groups
+   of exactly three, also start from the best groups of three, taken greedily.
 2. Greedily add mentees (highest priority first) where they gain most.
 3. Repair groups below the minimum size, dissolving any that can't be filled.
-4. Local search: move/swap mentees and mentors until no single change improves the score.
-Keep the best k. Everything is sorted with uid tie-breaks, so results are deterministic.
+4. Local search: move/swap mentees and mentors, and swap a youngster with a spare mentor (or a
+   second mentor with a benched youngster), until no single change improves the score.
+Keep the best start. Everything is sorted with uid tie-breaks, so results are deterministic.
+
+Groups already set up in the save earn a bonus only when kept exactly as they are, so the plan
+never leans on a group it says to break up. Together with a search that finds the best plan
+from any start, that keeps a plan put while it's being followed: each group set up as listed
+only adds to the plan's lead.
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -80,28 +88,22 @@ def _mentor_count(g: list[PlayerAudit]) -> int:
 
 GroupValue = Callable[[list[PlayerAudit]], float]
 
-# Changing a group in FM is effort and resets the relationship, so the plan only suggests
-# moving a youngster away from a senior they're already with if it's clearly worth it.
+# Changing a group in FM is effort and can reset the relationship, so the plan only suggests
+# changing a group that's already set up if it's clearly worth it. The bonus is for a group
+# kept exactly as the save has it: the same senior and youngster with a new third player is
+# still a change in FM, and counting it let a plan lean on a group it said to break up, then
+# change its mind once you had.
 KEEP_BONUS = 1.0
 
 
 def keep_value(report: AuditReport, current: list[list[int]] | None, bonus: float) -> GroupValue:
-    """group_value plus a bonus for each youngster still grouped with a senior from the save."""
-    lookup = report.by_uid()
-    together: dict[int, set[int]] = {}
-    for g in current or []:
-        members = [lookup[u] for u in g if u in lookup]
-        seniors = {a.uid for a in members if a.mentee_priority == 0}
-        for a in members:
-            if a.mentee_priority > 0:
-                together[a.uid] = seniors
+    """group_value plus a bonus for each youngster in a group kept exactly as in the save."""
+    exact = {frozenset(g) for g in current or [] if g}
 
     def value(g: list[PlayerAudit]) -> float:
-        if not together or not bonus:
+        if not exact or not bonus or frozenset(a.uid for a in g) not in exact:
             return group_value(g)
-        seniors = {a.uid for a in g if a.mentee_priority == 0}
-        kept = sum(1 for a in g if a.mentee_priority > 0 and together.get(a.uid, set()) & seniors)
-        return group_value(g) + bonus * kept
+        return group_value(g) + bonus * sum(1 for a in g if a.mentee_priority > 0)
 
     return value
 
@@ -134,6 +136,9 @@ def solve(
         candidates.append(
             _build(_seed_from(report, current, limits), mentors, mentees, gv, *limits)
         )
+    if max_group_size == min_group_size == 3:
+        seeds = _best_threes(mentors, mentees, gv, max_mentors_per_group)
+        candidates.append(_build(seeds, mentors, mentees, gv, *limits))
 
     best, best_objective = empty, 0.0
     for plan in candidates:
@@ -141,6 +146,29 @@ def solve(
         if plan.groups and objective > best_objective + EPS:
             best, best_objective = plan, objective
     return best
+
+
+def _best_threes(
+    mentors: list[PlayerAudit], mentees: list[PlayerAudit], gv: GroupValue, max_mentors: int
+) -> list[list[PlayerAudit]]:
+    """The best groups of three that don't share a player, best first: a start the k-mentor
+    seeds can miss, as when a youngster who'd gain little is better left out for a mentor."""
+    threes = [[m, a, b] for m in mentors for a, b in itertools.combinations(mentees, 2)]
+    if max_mentors >= 2:
+        threes += [[m, n, y] for m, n in itertools.combinations(mentors, 2) for y in mentees]
+    scored = sorted(
+        ((gv(t), sorted(a.uid for a in t), t) for t in threes), key=lambda s: (-s[0], s[1])
+    )
+    used: set[int] = set()
+    seeds = []
+    for value, _, t in scored:
+        if value <= EPS:
+            break
+        if any(a.uid in used for a in t):
+            continue
+        seeds.append(t)
+        used.update(a.uid for a in t)
+    return seeds
 
 
 def _seed_from(
@@ -273,5 +301,24 @@ def _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size) -> b
                 if better([g], [[*g, b]]):
                     g.append(b)
                     (spare if _is_mentor(b) else pool).remove(b)
+                    return True
+
+    # swap with someone of the other kind who isn't in a group, within the mentor limits: a
+    # spare mentor for a youngster who gains little, or a benched youngster for a second mentor
+    for g in groups:
+        mentors_in = _mentor_count(g)
+        for a in list(g):
+            if not _is_mentor(a) and mentors_in < max_mentors:
+                bench, back = spare, pool
+            elif _is_mentor(a) and mentors_in > 1:
+                bench, back = pool, spare
+            else:
+                continue
+            for b in list(bench):
+                new_g = [b if x is a else x for x in g]
+                if better([g], [new_g]):
+                    g[g.index(a)] = b
+                    bench.remove(b)
+                    back.append(a)
                     return True
     return False

@@ -110,7 +110,8 @@ def test_plan_text_reads_like_the_page():
     r = build_report(load_json(DEMO))
     text = plan_text(r)
     assert text.startswith("Mentoring plan for Sample FC\n")
-    assert text.count("\nGroup ") == len(r["groups"])
+    new = sum(1 for g in r["groups"] if not g["already"])
+    assert new and text.count("\nNew group: ") == new  # the plan's own groups have no number
     assert "Mentor  Marco Vell (31, Midfielder), personality 17.4" in text
     assert "Keep out of mentoring: Dario Kesh, Rafa Ondo, Yusuf Amri" in text
     assert "Jamie Holt (16): Promote, then" in text

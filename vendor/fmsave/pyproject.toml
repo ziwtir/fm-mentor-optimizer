@@ -1,0 +1,26 @@
+[project]
+name = "fmsave"
+# fmsave 0.18.1 from PyPI plus one patch so FM27 27.2 saves read their training calendars and
+# mentoring groups again. See README.md and PATCH.diff. The "+mentoropt.1" marks this copy.
+version = "0.18.1+mentoropt.1"
+description = "Read Football Manager 26 and 27 save files (fmsave 0.18.1, patched for FM27 27.2 mentoring groups)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Randal S. Olson" }]
+dependencies = ["backports.zstd>=1.7; python_version < '3.14'"]
+
+[project.urls]
+Repository = "https://github.com/rhiever/fmsave"
+
+# setuptools, like the app itself, rather than fmsave's uv_build: one build tool for the whole repo.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fmsave = ["_scouting_v1.json", "py.typed"]

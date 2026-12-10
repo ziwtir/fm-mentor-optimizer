@@ -131,7 +131,7 @@ wheels = [
 
 [[package]]
 name = "fm-mentor-opt"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "." }
 dependencies = [
     { name = "fmsave" },
@@ -147,7 +147,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fmsave", specifier = ">=0.17.0" },
+    { name = "fmsave", directory = "vendor/fmsave" },
     { name = "pydantic", specifier = ">=2.6" },
     { name = "pywebview", marker = "sys_platform == 'win32'", specifier = ">=5.4" },
 ]
@@ -160,15 +160,14 @@ dev = [
 
 [[package]]
 name = "fmsave"
-version = "0.17.0"
-source = { registry = "https://pypi.org/simple" }
+version = "0.18.1+mentoropt.1"
+source = { directory = "vendor/fmsave" }
 dependencies = [
     { name = "backports-zstd", marker = "python_full_version < '3.14'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/89/2d2cc53db97743da49af1f26c11c723331991503023cbe1ffd6a6f116ff7/fmsave-0.17.0.tar.gz", hash = "sha256:63e1ce72a64d8e985cc577c9be450ff8fe710f312546ec7226171c8994019b23", size = 533657, upload-time = "2026-12-01T07:04:04.438Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/73/3e60f6eb46a6a802b28b0d058ef7ece1af73f2401754b933f36878d0b7e2/fmsave-0.17.0-py3-none-any.whl", hash = "sha256:95c7b42aa50b8da33c8f8ba89ab254bdcffc28d23077fe1e97ac4a257e8d9784", size = 582790, upload-time = "2026-12-01T07:04:02.556Z" },
-]
+
+[package.metadata]
+requires-dist = [{ name = "backports-zstd", marker = "python_full_version < '3.14'", specifier = ">=1.7" }]
 
 [[package]]
 name = "iniconfig"

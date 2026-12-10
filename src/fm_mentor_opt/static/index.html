@@ -880,7 +880,7 @@ function renderTodo(r) {
   r.groups.forEach((g, i) => {
     const mentors = g.members.filter((m) => m.role === "mentor").map((m) => m.name);
     const mentees = g.members.filter((m) => m.role !== "mentor").map((m) => m.name);
-    steps.push({ done: g.already, html: `<b>Group ${i + 1}:</b> ${esc(nameList(mentors))} with ${esc(nameList(mentees))}${g.already ? ". Already set up" : ""}.` });
+    steps.push({ done: g.already, html: `<b>${esc(g.name || "New group")}:</b> ${esc(nameList(mentors))} with ${esc(nameList(mentees))}${g.already ? ". Already set up" : ""}.` });
   });
   $("todo-block").hidden = !steps.length;
   $("todo-sub").textContent = r.groups_read === false
@@ -928,7 +928,7 @@ function renderGroups(r) {
       return `<tr data-uid="${m.uid}">${playerCell(m, sub)}${statCells(m)}
         <td class="r ${mentor ? "mutedtxt" : b.cls}" ${mentor ? "" : `title="${signed(m.lift)} personality points (${fmt(m.quality)} now, group level ${fmt(g.signal)})"`}>${esc(word)}</td></tr>`;
     }).join("");
-    return `<tbody><tr class="ghead"><th colspan="9" scope="rowgroup"><h3>Group ${gi + 1}</h3><span class="strength" title="Group personality level ${fmt(g.signal)} of 20">${esc(g.strength || ratingWord(g.signal))}</span>${g.already ? `<span class="badge done">Already set up</span>` : ""}</th></tr>${rows}</tbody>`;
+    return `<tbody><tr class="ghead"><th colspan="9" scope="rowgroup"><h3>${esc(g.name || "New group")}</h3><span class="strength" title="Group personality level ${fmt(g.signal)} of 20">${esc(g.strength || ratingWord(g.signal))}</span>${g.already ? `<span class="badge done">Already set up</span>` : ""}</th></tr>${rows}</tbody>`;
   }).join("");
 }
 
@@ -1080,8 +1080,8 @@ const STATUS = (s) => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCa
 const PASSED_ON = ["professionalism", "determination", "ambition", "pressure", "temperament", "sportsmanship"];
 
 function groupOf(uid) {
-  const i = report.groups.findIndex((g) => g.members.some((m) => m.uid === uid));
-  return i < 0 ? null : { n: i + 1, g: report.groups[i] };
+  const g = report.groups.find((x) => x.members.some((m) => m.uid === uid));
+  return g ? { g } : null;
 }
 
 function openPlayer(uid, focus = true) {
@@ -1091,7 +1091,7 @@ function openPlayer(uid, focus = true) {
   openUid = uid;
   const d = (report.details || {})[String(uid)] || {};
   const grp = groupOf(uid);
-  const kicker = p.youth ? "YOUTH TEAM" : `${(ROLE[p.role] || "").toUpperCase()}${grp ? ` · GROUP ${grp.n}` : ""}`;
+  const kicker = p.youth ? "YOUTH TEAM" : `${(ROLE[p.role] || "").toUpperCase()}${grp ? ` · ${(grp.g.name || "new group").toUpperCase()}` : ""}`;
   $("panel-kicker").textContent = kicker;
   $("panel-kicker").className = `meta ${p.role === "flagged" ? "bad" : ""}`;
   $("panel-name").textContent = p.name;
@@ -1103,7 +1103,7 @@ function openPlayer(uid, focus = true) {
   parts.push(`<div class="bignums">
     <div><b class="${{ "q-hi": "good", "q-mid": "", "q-lo": "warn", "q-bad": "bad" }[qClass(p.quality)]}">${fmt(p.quality)}</b><span>Personality, of 20</span></div>
     ${p.youth ? "" : `<div><b>${Math.round(p.influence * 100)}</b><span>Say in the dressing room, of 100</span></div>`}
-    ${lift ? `<div><b class="good">${fmt(grp.g.signal)}</b><span>Group ${grp.n}’s level: ${esc(boost(lift.lift).word.toLowerCase())}</span></div>` : ""}
+    ${lift ? `<div><b class="good">${fmt(grp.g.signal)}</b><span>Group level: ${esc(boost(lift.lift).word.toLowerCase())}</span></div>` : ""}
   </div>`);
 
   const flags = (p.flags || []).map(plainFlag);

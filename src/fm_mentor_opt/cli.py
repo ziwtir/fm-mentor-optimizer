@@ -13,10 +13,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from . import __version__
 from .adapter import anonymize, dump_debug, load_any, load_market, load_market_json, save_json
+from .arrange import arrange
 from .audit import AuditConfig, PlayerAudit, audit_squad
 from .market import MAX_AGE, search_market, worth_considering
 from .prospects import action_text, assess_prospects
@@ -37,7 +39,14 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     squad = load_any(args.save)
     cfg = AuditConfig(max_mentee_age=args.max_mentee_age, min_mentor_age=args.min_mentor_age)
     report = audit_squad(squad, cfg)
-    plan = solve(report, max_group_size=args.max_group_size)
+    # The same plan the app shows: it keeps groups already set up, in FM's order and names.
+    plan = solve(
+        report,
+        max_group_size=args.max_group_size,
+        current=[g.member_uids for g in squad.mentoring_groups],
+    )
+    arranged = arrange(plan.groups, squad.mentoring_groups)
+    plan = replace(plan, groups=arranged.groups)
 
     if args.json:
         full = build_report(
@@ -72,8 +81,9 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     print("\nRecommended mentoring groups")
     if not plan.groups:
         print("    No valid groups: not enough good mentors or young players to mentor.")
-    for i, g in enumerate(plan.groups, 1):
-        print(f"\n  Group {i}   (value {group_value(g):+.2f})")
+    for g, name in zip(plan.groups, arranged.names, strict=True):
+        head = f"{name} (already set up)" if name else "New group"
+        print(f"\n  {head}   (value {group_value(g):+.2f})")
         for a in sorted(g, key=lambda a: (a.role != "mentor", -a.influence)):
             print(_row(a, "Mentor" if a.role == "mentor" else "Mentee"))
 
@@ -91,7 +101,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
             o = x.placement
             print(
                 f"    {x.player.name} ({x.player.age}), personality {x.audit.quality:.1f}, "
-                f"group level {x.audit.quality + o.lift:.1f}: {action_text(x, plan)}"
+                f"group level {x.audit.quality + o.lift:.1f}: {action_text(x, plan, arranged.refs)}"
             )
         fine = [x.player.name for x in prospects if x.verdict == "fine"]
         if fine:

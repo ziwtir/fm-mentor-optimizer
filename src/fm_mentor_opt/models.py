@@ -60,6 +60,13 @@ class MentoringGroup(BaseModel):
     number: int | None = None  # FM's own id for the group (stays put when others are deleted)
 
 
+def fm_group_name(label: str | None, number: int | None, position: int) -> str:
+    """The name FM shows for a group: its label, else "Mentoring Group <its number>"."""
+    if label:
+        return label
+    return f"Mentoring Group {number if number is not None else position + 1}"
+
+
 class Squad(BaseModel):
     club_name: str
     players: list[Player]

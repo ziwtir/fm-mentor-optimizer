@@ -13,6 +13,7 @@ they'd replace. Youngsters whose personality is already strong are "fine where t
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from .audit import (
@@ -211,8 +212,12 @@ def _complete_new_groups(results: list[Prospect], plan: Plan) -> None:
             group[0].placement.third = "another young player"
 
 
-def action_text(p: Prospect, plan: Plan) -> str | None:
-    """What to do in the game, in plain words."""
+def action_text(p: Prospect, plan: Plan, refs: Sequence[str]) -> str | None:
+    """What to do in the game, in plain words.
+
+    `refs` says how to point at each of the plan's groups, in plan.groups order: FM's name for
+    one already set up, "the new group with <mentor>" otherwise (arrange.group_names).
+    """
     o = p.placement
     if o is None:
         return None
@@ -220,5 +225,5 @@ def action_text(p: Prospect, plan: Plan) -> str | None:
         third = f" and {o.third}" if o.third else ""
         return f"Promote, then start a new group with {o.mentor.player.name}{third}"
     if o.replaces is not None:
-        return f"Promote, then take {o.replaces.player.name}'s place in Group {o.group + 1}"
-    return f"Promote, then add to Group {o.group + 1}"
+        return f"Promote, then take {o.replaces.player.name}'s place in {refs[o.group]}"
+    return f"Promote, then add to {refs[o.group]}"

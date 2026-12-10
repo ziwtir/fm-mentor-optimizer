@@ -687,7 +687,7 @@
   ],
   "mentoring_groups": [
     {
-      "label": "Group 1",
+      "label": "Mentoring Group 1",
       "member_uids": [
         1003,
         1013,
@@ -695,7 +695,7 @@
       ]
     },
     {
-      "label": "Group 2",
+      "label": "Mentoring Group 2",
       "member_uids": [
         1006,
         1016,

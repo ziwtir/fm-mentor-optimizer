@@ -1,9 +1,13 @@
+import itertools
+import random
+
+import pytest
 from conftest import make_player
 
 from fm_mentor_opt.audit import audit_squad
 from fm_mentor_opt.models import MentoringGroup, Squad
 from fm_mentor_opt.report import build_report
-from fm_mentor_opt.solver import group_value, score_existing, solve
+from fm_mentor_opt.solver import group_value, keep_value, score_existing, solve
 
 
 def uids(plan):
@@ -139,8 +143,100 @@ def test_keeps_an_existing_group_whose_mentor_is_nearly_the_best(squad):
 
 def test_still_suggests_a_switch_when_it_is_clearly_better(squad):
     by_name = {p.name: p.uid for p in squad.players}
-    # Tomas Arnd (15.7) while Marco Vell (17.4) is free: a big enough upgrade to suggest
-    current = [[by_name["Tomas Arnd"], by_name["Theo Marin"], by_name["Matt Ilic"]]]
+    # Ivo Pelc (14.8) while Marco Vell (17.4) is free: a big enough upgrade to suggest. (Tomas
+    # Arnd, 15.7, used to be the example, but the fuller search finds the rest of the plan works
+    # nearly as well around him: switching gains 1.6 of 37.4, under the 2.0 for leaving two
+    # youngsters where they are, so his group is now kept.)
+    current = [[by_name["Ivo Pelc"], by_name["Theo Marin"], by_name["Matt Ilic"]]]
     report = build_report(_with_groups(squad, current))
     theo = next(g for g in report["groups"] if any(m["name"] == "Theo Marin" for m in g["members"]))
     assert any(m["name"] == "Marco Vell" for m in theo["members"])
+
+
+# ---------------------------------------------------------------- following the plan
+
+
+def _plan_key(r):
+    return sorted(sorted(m["uid"] for m in g["members"]) for g in r["groups"])
+
+
+def test_the_keep_bonus_is_only_for_a_group_kept_exactly(squad, report):
+    by_name = {p.name: p.uid for p in squad.players}
+    lookup = report.by_uid()
+    group = [lookup[by_name[n]] for n in ("Marco Vell", "Theo Marin", "Matt Ilic")]
+    value = keep_value(report, [[a.uid for a in group]], 1.0)
+    youngsters = sum(a.mentee_priority > 0 for a in group)
+    assert value(group) == pytest.approx(group_value(group) + youngsters)
+    # The same mentor and youngster with a different third player is a change in FM, and the
+    # group the plan says to break up is gone once you do: no bonus that vanishes mid-way.
+    changed = [group[0], group[1], lookup[by_name["Noah Gray"]]]
+    assert value(changed) == pytest.approx(group_value(changed))
+
+
+def test_following_the_plan_one_group_at_a_time_never_changes_it(squad):
+    by_name = {p.name: p.uid for p in squad.players}
+    start = [
+        [by_name[n] for n in ("Leo Brandt", "Theo Marin", "Ade Bello")],
+        [by_name[n] for n in ("Tomas Arnd", "Emil Kron", "Sami Toure")],
+        [by_name[n] for n in ("Simon Ruel", "Noah Gray", "Jonas Feld")],
+    ]
+    first = build_report(_with_groups(squad, start))
+    kept = [g for g in start if any(set(g) == set(uids_) for uids_ in _plan_key(first))]
+    new = [sorted(m["uid"] for m in g["members"]) for g in first["groups"] if not g["already"]]
+    assert new, "this setup needs changes, so there's something to follow"
+    for done in range(len(new) + 1):
+        for order in itertools.permutations(range(len(new)), done):
+            later = build_report(_with_groups(squad, kept + [new[i] for i in order]))
+            assert _plan_key(later) == _plan_key(first), f"plan changed after setting up {order}"
+            if done == len(new):
+                assert all(g["already"] for g in later["groups"])
+
+
+def _small_squad(seed: int) -> Squad:
+    rng = random.Random(seed)
+    players = [
+        make_player(
+            i + 1,
+            rng.randint(24, 33),
+            rng.randint(11, 19),
+            leadership=rng.randint(5, 20),
+            years_at_club=round(rng.uniform(0, 8), 1),
+        )
+        for i in range(rng.randint(2, 4))
+    ]
+    players += [
+        make_player(100 + i, rng.randint(16, 21), rng.randint(5, 16))
+        for i in range(rng.randint(3, 6))
+    ]
+    return Squad(club_name="X", players=players)
+
+
+def _best_possible(report) -> float:
+    """Every way to split the squad into groups of three, by brute force (small squads only)."""
+    mentors = report.with_role("mentor")
+    mentees = [a for a in report.with_role("mentee") if a.mentee_priority > 0]
+    triples = [[m, a, b] for m in mentors for a, b in itertools.combinations(mentees, 2)]
+    triples += [[m, n, y] for m, n in itertools.combinations(mentors, 2) for y in mentees]
+    scored = [(group_value(t), frozenset(a.uid for a in t)) for t in triples]
+    scored = [s for s in scored if s[0] > 1e-9]
+    best = 0.0
+
+    def pick(i: int, used: frozenset[int], total: float) -> None:
+        nonlocal best
+        best = max(best, total)
+        for j in range(i, len(scored)):
+            v, members = scored[j]
+            if not members & used:
+                pick(j + 1, used | members, total + v)
+
+    pick(0, frozenset(), 0.0)
+    return best
+
+
+# Squads where the solver used to settle for a worse plan: it never tried a spare mentor in a
+# youngster's place, and never started from the best groups of three.
+@pytest.mark.parametrize("seed", [12, 34, 68, 70, 76, 86, 100, 101, 112, 118])
+def test_finds_the_best_plan_on_small_squads(seed):
+    report = audit_squad(_small_squad(seed))
+    plan = solve(report)
+    assert sum(group_value(g) for g in plan.groups) == pytest.approx(_best_possible(report))

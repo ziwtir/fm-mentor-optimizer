@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from . import __version__
+from .arrange import arrange, fm_group_name
 from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
 from .market import MarketResult
 from .models import Player, Squad
@@ -127,6 +129,9 @@ def build_report(
     report = audit_squad(squad, cfg)
     current_uids = [g.member_uids for g in squad.mentoring_groups]
     plan = solve(report, max_group_size=max_group_size, current=current_uids)
+    # FM's order and names, so a reload doesn't renumber groups (prospects index this order).
+    arranged = arrange(plan.groups, squad.mentoring_groups)
+    plan = replace(plan, groups=arranged.groups)
     lookup = report.by_uid()
     leader = max((p.game_time.minutes for p in squad.players if p.game_time), default=0)
 
@@ -137,7 +142,7 @@ def build_report(
     together = {u: set(g) for g in current_uids for u in g}
 
     groups = []
-    for g in plan.groups:
+    for gi, g in enumerate(plan.groups):
         signal = group_signal(g)
         uids = {a.uid for a in g}
         members = sorted(
@@ -151,6 +156,8 @@ def build_report(
         groups.append(
             {
                 "already": any(uids == e for e in existing),  # this exact group is in the save
+                "name": arranged.names[gi],  # FM's name when already set up, else None
+                "ref": arranged.refs[gi],  # how a sentence points at it
                 "value": round(group_value(g), 2),
                 "signal": round(signal, 2),
                 "strength": strength_word(signal),
@@ -168,12 +175,12 @@ def build_report(
 
     current = []
     current_members = []
-    for g in squad.mentoring_groups:
+    for position, g in enumerate(squad.mentoring_groups):
         known = [lookup[u] for u in g.member_uids if u in lookup]
         current_members.append(known)
         current.append(
             {
-                "label": g.label,
+                "label": fm_group_name(g.label, g.number, position),
                 "value": round(group_value(known), 2) if known else 0.0,
                 "members": [pj(a) for a in known],
                 "missing": len(g.member_uids) - len(known),
@@ -188,7 +195,7 @@ def build_report(
             "verdict": x.verdict,
             "reason": x.reason,
             "flags": x.flags,
-            "action": action_text(x, plan),
+            "action": action_text(x, plan, arranged.refs),
             "lift": round(o.lift, 2) if o else None,
             "gain": round(o.gain, 2) if o else None,
             "current_ability": x.player.current_ability,
@@ -269,9 +276,9 @@ def plan_text(r: dict[str, Any]) -> str:
     """The plan as plain text, to paste into notes, a forum post or a message."""
     unit = UNIT_NAMES
     lines = [f"Mentoring plan for {r['club']}", ""]
-    for i, g in enumerate(r["groups"], 1):
+    for g in r["groups"]:
         done = "  (already set up)" if g.get("already") else ""
-        lines.append(f"Group {i}: {g['strength']}{done}")
+        lines.append(f"{g.get('name') or 'New group'}: {g['strength']}{done}")
         for m in g["members"]:
             who = f"{m['name']} ({m['age']}, {unit.get(m['unit'], m['unit'])})"
             if m["role"] == "mentor":

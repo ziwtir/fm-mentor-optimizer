@@ -6,6 +6,7 @@ from conftest import make_player
 from test_load_save import fake_player
 
 from fm_mentor_opt.adapter import load_save
+from fm_mentor_opt.arrange import group_names
 from fm_mentor_opt.audit import AuditConfig, audit_squad
 from fm_mentor_opt.models import Squad
 from fm_mentor_opt.prospects import action_text, assess_prospects
@@ -75,7 +76,10 @@ def test_weak_personality_wonderkid_is_promoted_into_a_full_group():
     assert kid.verdict == "promote"
     assert kid.placement.replaces is not None  # groups of three are full: he takes a place
     assert kid.placement.replaces.player.name.startswith("FT kid")
-    assert "place in Group" in action_text(kid, plan)
+    _, refs = group_names(plan.groups, [])
+    text = action_text(kid, plan, refs)
+    assert "place in the new group with " in text  # named by its mentor, never a plan number
+    assert "Group" not in text
 
 
 def test_two_youngsters_never_take_the_same_place():
@@ -105,7 +109,7 @@ def test_a_spare_mentor_starts_a_new_group():
     assert kid.verdict == "promote"
     assert kid.placement.mentor.player.name == "Spare mentor"
     assert kid.placement.third  # FM groups need three players
-    assert "new group with Spare mentor" in action_text(kid, plan)
+    assert "new group with Spare mentor" in action_text(kid, plan, group_names(plan.groups, [])[1])
 
 
 def test_too_old_for_the_mentee_age_is_ignored():

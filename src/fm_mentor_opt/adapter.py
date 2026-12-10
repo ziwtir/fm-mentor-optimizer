@@ -29,6 +29,7 @@ from .models import (
     Personality,
     Player,
     Squad,
+    fm_group_name,
 )
 
 PERSONALITY_FIELDS = tuple(Personality.model_fields)
@@ -67,7 +68,7 @@ def anonymize(squad: Squad) -> Squad:
     ]
     groups = [
         MentoringGroup(
-            label=f"Group {i + 1}",
+            label=f"Mentoring Group {i + 1}",
             member_uids=[uid_map[u] for u in g.member_uids if u in uid_map],
         )
         for i, g in enumerate(squad.mentoring_groups)
@@ -624,7 +625,7 @@ def read_current_groups(
             continue  # a youth team's groups
         groups.append(
             MentoringGroup(
-                label=g.label or f"Group {g.group_number}",
+                label=fm_group_name(g.label, getattr(g, "group_number", None), len(groups)),
                 member_uids=[u for u in g.member_uids if u is not None],
                 number=getattr(g, "group_number", None),
             )

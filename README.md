@@ -44,7 +44,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 226 tests, no real save file needed
+uv run pytest                                         # 252 tests, no real save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Wind
 
 Pushing a tag like `v0.3.0` builds the app on GitHub Actions and attaches the zip to a release.
 
-On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
+On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave) by Randal S. Olson (MIT licence). Until an fmsave release reads FM27 27.2 saves' mentoring groups, the app uses fmsave 0.18.1 with a small patch for that, kept in `vendor/fmsave` with its licence and an explanation of the change. The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
 
 ## How it works
 
@@ -67,16 +67,16 @@ On Windows the app opens in a native window (pywebview with Microsoft's WebView2
 | Influence | 0–1 | Age 30%, squad status 25%, reputation rank in squad 20%, Leadership 15%, years at club 10% |
 | Mentee priority | 0–1 | Potential minus current ability 40%, youth 30%, room to improve personality 30% |
 
-Only first-team players go into groups: youth and reserve teams and players out on loan are left out, as in the game. Youth and reserve players up to the mentee age are checked separately for **Worth promoting**: each is scored with the same model against the recommended groups and any spare mentor, and recommended only if the gain is large (promoting costs them youth-team football), there's a place for them, and their personality isn't already strong (14+) or their potential nearly reached. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests a change when it's clearly better, so it doesn't reshuffle every time you reload; groups you already have are marked **Already set up**. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
+Only first-team players go into groups: youth and reserve teams and players out on loan are left out, as in the game. Youth and reserve players up to the mentee age are checked separately for **Worth promoting**: each is scored with the same model against the recommended groups and any spare mentor, and recommended only if the gain is large (promoting costs them youth-team football), there's a place for them, and their personality isn't already strong (14+) or their potential nearly reached. Influential senior players with weak personalities are **flagged** and kept out of groups. The plan starts from the groups already in your save and only suggests changing one when that's clearly better, so it doesn't reshuffle every time you reload. Groups you already have are marked **Already set up** and listed under the names FM shows (your own label, or "Mentoring Group 8"), in FM's order; the plan's other groups are listed as **New group**, so a step never says "Group 8" for something that isn't FM's Mentoring Group 8. Setting the groups up one at a time doesn't change the plan halfway: it only rewards keeping a group exactly as it is, never a pair from a group it tells you to break up. Good-personality, influential players aged 24+ are mentor candidates; players 21 and under are mentees.
 
 **Sign a mentor** uses the same model. Every player at another club (or without one) aged 24–34, at a club of the same kind as yours (men's or women's; free agents go by their past clubs), with a good personality and no red flags is a candidate if he's within budget and no more than 15% above your most famous player's reputation. His influence is estimated as for anyone else, with no time at the club yet and the squad status his ability would earn him. Each candidate is scored by how much he'd improve the current plan, and the best few dozen are then run through the full solver: his value is the plan's score with him minus without him. So a great personality adds nothing to a squad that's already well covered, and a lot where youngsters are left without a good mentor.
 
 **2. Optimize.** A group passes on the influence-weighted average personality of its members (influence squared, so the hierarchy dominates). Each mentee gains `priority x (group signal - own quality)`, with a 10% bonus when a mentor plays in the same unit. The solver:
 
-1. tries every possible number of groups,
+1. tries every possible number of groups, and also starts from the best groups of three,
 2. seeds each with the best available mentor and places mentees greedily,
 3. repairs groups that are short of FM27's three players,
-4. runs a local search (moves and swaps of mentees and mentors) until no single change helps,
+4. runs a local search (moves and swaps of mentees and mentors, and a spare mentor in a youngster's place) until no single change helps,
 
 and keeps the best plan. Results are deterministic.
 
@@ -107,6 +107,7 @@ src/fm_mentor_opt/
   settings.py  remembered extra save folders
   static/      the app's single page (HTML, CSS, JS, no build step)
   cli.py       command-line interface; no arguments opens the app
+vendor/fmsave/ fmsave 0.18.1 plus the FM27 27.2 training patch (README.md, PATCH.diff)
 tests/         pytest suite, including real HTTP tests against the server
   test_real_reader.py  the app against the real fmsave, on tiny synthetic saves
                        from fmsave's own test suite (tests/data, MIT licence)

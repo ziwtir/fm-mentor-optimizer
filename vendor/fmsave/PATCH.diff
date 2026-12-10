@@ -1,0 +1,220 @@
+diff --git a/src/fmsave/_layouts/__init__.py b/src/fmsave/_layouts/__init__.py
+index 5447676..52c141d 100644
+--- a/src/fmsave/_layouts/__init__.py
++++ b/src/fmsave/_layouts/__init__.py
+@@ -2626,9 +2626,16 @@ class _BuildModule(Protocol):
+ 
+ 
+ def _build_modules() -> tuple[_BuildModule, ...]:
+-    from fmsave._layouts import fm26_26_1_0, fm26_26_3_2, fm27_27_0_0, fm27_27_1_0, fm27_27_1_1
++    from fmsave._layouts import (
++        fm26_26_1_0,
++        fm26_26_3_2,
++        fm27_27_0_0,
++        fm27_27_1_0,
++        fm27_27_1_1,
++        fm27_27_2_0,
++    )
+ 
+-    return (fm26_26_3_2, fm26_26_1_0, fm27_27_0_0, fm27_27_1_0, fm27_27_1_1)
++    return (fm26_26_3_2, fm26_26_1_0, fm27_27_0_0, fm27_27_1_0, fm27_27_1_1, fm27_27_2_0)
+ 
+ 
+ def registered_layouts() -> tuple[LayoutEntry, ...]:
+diff --git a/src/fmsave/readers/training.py b/src/fmsave/readers/training.py
+index fb89769..54230f4 100644
+--- a/src/fmsave/readers/training.py
++++ b/src/fmsave/readers/training.py
+@@ -58,8 +58,18 @@ type _CoachEntry = tuple[int, tuple[int, ...]]
+ 
+ 
+ def find_training_layout(schema: int | None, build: str) -> TrainingLayout:
+-    """Look up the training layout for a `training_man` schema, falling back to the build."""
+-    return find_layout(TrainingLayout, TRAINING_SECTION, schema, build).layout
++    """Look up the training layout for a `training_man` schema, falling back to the build.
++
++    A 27.2 build with no layout of its own tries the 27.2.0 one rather than one borrowed from
++    an earlier build, whose weekly records are a byte shorter. The walk's own checks (lead
++    bytes, markers, lengths) still stop a save whose calendar has moved again.
++    """
++    match = find_layout(TrainingLayout, TRAINING_SECTION, schema, build)
++    if build.startswith("27.2.") and not match.source_build.startswith("27.2."):
++        from fmsave._layouts import fm27_27_2_0
++
++        return fm27_27_2_0.TRAINING
++    return match.layout
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/src/fmsave/_layouts/fm27_27_2_0.py b/src/fmsave/_layouts/fm27_27_2_0.py
+new file mode 100644
+index 0000000..fb3037b
+--- /dev/null
++++ b/src/fmsave/_layouts/fm27_27_2_0.py
+@@ -0,0 +1,29 @@
++"""Build-specific layouts for FM27 27.2.0+2531741.
++
++Only `training_man` is registered. Measured on one career saved just before the update
++(27.1.1+2511875, 17 Feb) and twice after it (27.2.0+2531741, 19 Feb and later), four team
++blocks each: every weekly record now leads with 0x0c instead of 0x0b and carries one more
++byte after its schedule name (fixed part 81 rather than 80), and each team block's tail is 33
++bytes rather than 32, its first byte 0x0a rather than 0x09. The mentoring groups that follow
++read byte for byte as on 27.1.1: the save from two days after the update holds the same five
++groups with the same members as the one from before it.
++
++The build is not added to KNOWN_BUILDS, so every other region still borrows its layout and the
++save keeps its unverified-build warning.
++"""
++
++from dataclasses import replace
++
++from fmsave._layouts import LayoutEntry, fm27_27_0_0
++
++BUILD = "27.2.0+2531741"
++KNOWN_BUILDS: tuple[str, ...] = ()
++
++TRAINING = replace(
++    fm27_27_0_0.TRAINING,
++    week_lead_byte=0x0C,
++    week_record_fixed_bytes=81,
++    block_tail_bytes=33,
++)
++
++LAYOUTS = (LayoutEntry("training_man", 32, BUILD, TRAINING),)
+diff --git a/tests/test_fm27_2_training.py b/tests/test_fm27_2_training.py
+new file mode 100644
+index 0000000..36a4020
+--- /dev/null
++++ b/tests/test_fm27_2_training.py
+@@ -0,0 +1,131 @@
++"""FM27 27.2 training calendars: one more byte per weekly record and per block tail.
++
++Fictional fragments, built independently of the production layout. FM27 27.2.0+2531741 bumps the
++weekly record's lead byte from 0x0b to 0x0c and adds one byte after the schedule name's trailer,
++and adds one byte to each team block's tail before the mentoring group count. Everything else in
++the block, the mentoring groups included, keeps its 27.0.0 shape.
++"""
++
++from __future__ import annotations
++
++import struct
++from dataclasses import replace
++from datetime import date
++
++import pytest
++
++from fmsave._errors import ReaderCheckError
++from fmsave._layouts import fm27_27_0_0, known_builds, registered_fm27_builds
++from fmsave.readers.training import find_training_layout, walk_training_blocks
++from tests.fixtures.career import NORTHBRIDGE_TEAM_A, NORTHBRIDGE_TEAM_B
++from tests.fixtures.container import length_prefixed, packed_date, section_body
++
++BUILD = "27.2.0+2531741"
++TEAMS = frozenset({NORTHBRIDGE_TEAM_A})
++
++
++def week_27_2(day: int, name: str) -> bytes:
++    """A 27.2 weekly record: lead 0x0c, date, marker, seven 8-byte days, name, 15 trailing bytes."""
++    one_day = b"\x04" + struct.pack("<3H", 11, 10, 6) + b"\x00"
++    return (
++        b"\x0c" + packed_date(day, 2031) + b"\x01" + one_day * 7 + length_prefixed(name) + bytes(15)
++    )
++
++
++def week_27_1(day: int, name: str) -> bytes:
++    """The same week as 27.0.0 and 27.1.1 store it: lead 0x0b and 14 trailing bytes."""
++    one_day = b"\x04" + struct.pack("<3H", 11, 10, 6) + b"\x00"
++    return (
++        b"\x0b" + packed_date(day, 2031) + b"\x01" + one_day * 7 + length_prefixed(name) + bytes(14)
++    )
++
++
++def group(number: int, label: str, selectors: tuple[int, ...]) -> bytes:
++    members = struct.pack(f"<I{len(selectors)}I", len(selectors), *selectors)
++    return b"\x02" + struct.pack("<I", number) + length_prefixed(label) + members
++
++
++def section_27_2(
++    *,
++    weeks: tuple[bytes, ...] | None = None,
++    groups: tuple[bytes, ...] = (),
++    tail_bytes: int = 33,
++    team_id: int = NORTHBRIDGE_TEAM_A,
++) -> bytes:
++    if weeks is None:
++        weeks = (week_27_2(48, "Example Light"), week_27_2(55, "Example Balanced"))
++    payload = struct.pack("<II", 581, 1) + bytes(10) + struct.pack("<I", 0) + bytes((1, 0, 0))
++    payload += struct.pack("<IBI", team_id, 2, 1) + b"\x05" + bytes(13)
++    payload += struct.pack("<I", len(weeks)) + b"".join(weeks)
++    payload += b"\x0a" + bytes(tail_bytes - 1) + struct.pack("<I", len(groups)) + b"".join(groups)
++    payload += bytes(4)
++    return section_body(".dat", 32, payload)
++
++
++def test_build_27_2_0_reads_with_the_27_2_training_layout() -> None:
++    layout = find_training_layout(32, BUILD)
++    assert layout.week_lead_byte == 0x0C
++    assert layout.week_record_fixed_bytes == 81
++    assert layout.block_tail_bytes == 33
++    # Nothing else moved: the rest is the 27.0.0 layout every earlier FM27 build reads with.
++    assert layout == replace(
++        fm27_27_0_0.TRAINING, week_lead_byte=0x0C, week_record_fixed_bytes=81, block_tail_bytes=33
++    )
++
++
++@pytest.mark.parametrize("hotfix", ["27.2.1+2540000", "27.2.0+2539999"])
++def test_other_27_2_builds_try_the_27_2_training_layout(hotfix: str) -> None:
++    assert find_training_layout(32, hotfix).week_lead_byte == 0x0C
++
++
++@pytest.mark.parametrize("earlier", ["27.0.0+2486695", "27.1.0+2505117", "27.1.1+2511875"])
++def test_earlier_fm27_builds_keep_their_training_layout(earlier: str) -> None:
++    assert find_training_layout(32, earlier) == fm27_27_0_0.TRAINING
++
++
++def test_27_2_is_not_registered_as_a_fully_known_build() -> None:
++    # Only the training section is measured, so the rest of a 27.2 save still borrows layouts
++    # and the save keeps its unverified-build warning.
++    assert BUILD not in known_builds()
++    assert BUILD not in registered_fm27_builds()
++
++
++def test_27_2_weeks_and_mentoring_groups_walk_to_the_end() -> None:
++    groups = (group(1, "TA Example Mentor", (7, 3, 12)), group(6, "", (5, 9, 2)))
++    body = section_27_2(groups=groups)
++    blocks, counts = walk_training_blocks(body, TEAMS, find_training_layout(32, BUILD), "f.bin")
++
++    assert [(week.week_start, week.schedule_name) for week in blocks[0].weeks] == [
++        (date(2031, 2, 17), "Example Light"),
++        (date(2031, 2, 24), "Example Balanced"),
++    ]
++    assert blocks[0].groups == ((1, "TA Example Mentor", (7, 3, 12)), (6, "", (5, 9, 2)))
++    assert counts.seven_day_steps == 1
++    assert counts.blocks_end == len(body)
++
++
++def test_27_2_blocks_after_one_with_groups_are_still_walked() -> None:
++    first = section_27_2(groups=(group(1, "G", (4, 8, 15)),))
++    second = section_27_2(team_id=NORTHBRIDGE_TEAM_B)
++    body = first + b"\x00" + second[33:]
++    blocks, counts = walk_training_blocks(
++        body,
++        frozenset({NORTHBRIDGE_TEAM_A, NORTHBRIDGE_TEAM_B}),
++        find_training_layout(32, BUILD),
++        "f.bin",
++    )
++    assert [block.team_id for block in blocks] == [NORTHBRIDGE_TEAM_A, NORTHBRIDGE_TEAM_B]
++    assert [block.groups for block in blocks] == [((1, "G", (4, 8, 15)),), ()]
++    assert counts.blocks_end == len(body)
++
++
++def test_a_27_1_shaped_week_is_rejected_by_the_27_2_layout() -> None:
++    body = section_27_2(weeks=(week_27_1(48, "Example Light"),))
++    with pytest.raises(ReaderCheckError, match="0x0b rather than 0x0c"):
++        walk_training_blocks(body, TEAMS, find_training_layout(32, BUILD), "f.bin")
++
++
++def test_a_27_2_week_is_still_rejected_by_the_earlier_layout() -> None:
++    body = section_27_2()
++    with pytest.raises(ReaderCheckError, match="0x0c rather than 0x0b"):
++        walk_training_blocks(body, TEAMS, fm27_27_0_0.TRAINING, "f.bin")
