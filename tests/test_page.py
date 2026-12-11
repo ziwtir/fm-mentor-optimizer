@@ -25,7 +25,7 @@ def test_every_element_the_script_looks_up_exists():
 def test_every_view_has_a_tab_and_a_panel():
     views = re.search(r"const VIEWS = \[([^\]]+)\]", SCRIPT).group(1)
     names = re.findall(r'"([a-z]+)"', views)
-    assert names[0] == "plan" and len(names) == 5
+    assert names[0] == "home" and len(names) == 8
     for name in names:
         assert f"tab-{name}" in IDS and f"{name}-view" in IDS
 

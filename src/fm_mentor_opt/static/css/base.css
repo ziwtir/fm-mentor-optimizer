@@ -398,7 +398,8 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
   .switch-anchor { margin: 0; }
   .switcher { min-height: 48px; }
   .sw-text { display: flex; align-items: baseline; gap: 8px; }
-  .tablist { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0 -12px; border-bottom: 1px solid var(--rail-line); }
+  .tablist { position: relative; grid-column: 1 / -1; display: flex; gap: 0; margin: 0 -12px; border-bottom: 1px solid var(--rail-line); overflow-x: auto; scrollbar-width: thin; }
+  .tablist .tab { flex: 1 0 72px; }
   .tab { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 2px; border-radius: 0; text-align: center; font-size: var(--fs-note); min-height: 56px; }
   .tab .long, .tab small { display: none; }
   .tab .short { display: inline; }
@@ -476,3 +477,9 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 .legend .sw-flagged { background: var(--bad); }
 .legend .sw-other { background: var(--other-dot); }
 .list-row .pq { align-self: start; }
+.tab-count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--rail-accent); color: var(--rail-accent-ink); font-size: var(--fs-note); font-weight: 700; text-align: center; }
+@media (max-width: 900px) { .tab-count { position: absolute; margin: 0; transform: translate(14px, -10px); } .tablist .tab { position: relative; } }
+body[data-view="home"] #tiles, body[data-view="loans"] #tiles, body[data-view="promises"] #tiles { display: none; }
+.view-head { margin: 8px 0 18px; }
+.view-head .sub { margin: 4px 0 0; color: var(--soft); max-width: 70ch; }
+

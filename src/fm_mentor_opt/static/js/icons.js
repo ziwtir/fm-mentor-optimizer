@@ -18,6 +18,9 @@ const ICONS = {
   refresh: '<path d="M15 9a6 6 0 1 1-1.8-4.3"/><path d="M15 3v3.5h-3.5"/>',
   lock: '<rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V6a2.5 2.5 0 0 1 5 0v2"/>',
   alert: '<path d="M9 2.5l7 12.5H2z"/><path d="M9 7.5v3.5M9 13v.01"/>',
+  home: '<path d="M3 8.5l6-5 6 5V15H3z"/><path d="M7.5 15v-4h3v4"/>',
+  loans: '<path d="M8 4H4v10h10v-4"/><path d="M10.5 3H15v4.5M15 3L8.5 9.5"/>',
+  promises: '<rect x="4" y="3.5" width="10" height="12" rx="1.5"/><path d="M7 3.5v-1h4v1M6.5 10l2 2 3.5-4"/>',
   logo: "",  // drawn by icon() below: its own 26px grid, filled and outlined circles
 };
 

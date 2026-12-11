@@ -23,8 +23,9 @@ for (const id of ["max_mentee_age", "min_mentor_age"]) {
 }
 
 /* ---------------- views ---------------- */
-const VIEWS = ["plan", "map", "progress", "market", "squad"];
+const VIEWS = ["home", "plan", "map", "progress", "loans", "promises", "market", "squad"];
 function setView(v) {
+  document.body.dataset.view = v;
   for (const name of VIEWS) {
     const on = v === name;
     $(`${name}-view`).hidden = !on;
@@ -32,6 +33,8 @@ function setView(v) {
     $(`tab-${name}`).tabIndex = on ? 0 : -1;
   }
   if (v === "map" && report) renderMap(report);  // drawn at the width it now has
+  const tab = $(`tab-${v}`);  // the narrow tab bar scrolls: keep the chosen tab in sight
+  if (tab && tab.scrollIntoView) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 for (const name of VIEWS) $(`tab-${name}`).onclick = () => setView(name);
 $("tablist").addEventListener("keydown", (e) => {

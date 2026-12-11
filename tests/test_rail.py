@@ -14,11 +14,33 @@ def test_switcher_replaces_change_save():
     assert 'id="switcher"' in RAIL and 'aria-controls="switcher-pop"' in RAIL
 
 
-def test_tabs_have_short_labels():
+def test_rail_has_the_new_screens():
     shorts = re.findall(r'<span class="short">([^<]+)</span>', RAIL)
     longs = re.findall(r'<span class="long">([^<]+)</span>', RAIL)
-    assert shorts == ["Plan", "Map", "Progress", "Sign", "Squad"]
-    assert longs == ["Mentoring plan", "Squad map", "Progress", "Sign a mentor", "Whole squad"]
+    assert shorts == ["Home", "Plan", "Map", "Progress", "Loans", "Promises", "Sign", "Squad"]
+    assert longs == ["Home", "Mentoring plan", "Squad map", "Progress", "Loan watch", "Promises",
+                     "Sign a mentor", "Whole squad"]  # fmt: skip
+    for view in ("home", "loans", "promises"):
+        assert f'id="{view}-view" role="tabpanel" aria-labelledby="tab-{view}"' in PAGE
+
+
+def test_tab_bar_scrolls_inside_itself():
+    # Eight screens don't fit side by side at 375px: the bar scrolls, never the page.
+    from page_files import STATIC
+
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    narrow = css[css.index("@media (max-width: 900px)", css.index(".app.with-rail")) :]
+    rule = re.search(r"\n  \.tablist \{([^}]*)\}", narrow)
+    assert rule and "overflow-x: auto" in rule.group(1)
+
+
+def test_opening_a_save_lands_on_home():
+    from page_files import SCRIPT
+
+    done = SCRIPT[
+        SCRIPT.index("report = r;") : SCRIPT.index('show("results")', SCRIPT.index("report = r;"))
+    ]
+    assert 'setView("home")' in done and 'setView("plan")' not in done
 
 
 def save(i):

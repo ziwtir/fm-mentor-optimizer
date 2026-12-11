@@ -23,9 +23,12 @@
       </div>
     </div>
     <div class="tablist" role="tablist" aria-label="Views" aria-orientation="vertical" id="tablist">
-      <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view"><span class="ico" data-icon="plan"></span><span class="long">Mentoring plan</span><span class="short">Plan</span></button>
+      <button class="tab" role="tab" id="tab-home" aria-selected="true" aria-controls="home-view"><span class="ico" data-icon="home"></span><span class="long">Home</span><span class="short">Home</span><span class="tab-count" id="home-count" hidden></span></button>
+      <button class="tab" role="tab" id="tab-plan" aria-selected="false" aria-controls="plan-view" tabindex="-1"><span class="ico" data-icon="plan"></span><span class="long">Mentoring plan</span><span class="short">Plan</span></button>
       <button class="tab" role="tab" id="tab-map" aria-selected="false" aria-controls="map-view" tabindex="-1"><span class="ico" data-icon="map"></span><span class="long">Squad map</span><span class="short">Map</span></button>
       <button class="tab" role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view" tabindex="-1"><span class="ico" data-icon="progress"></span><span class="long">Progress</span><span class="short">Progress</span><small id="tab-progress-note"></small></button>
+      <button class="tab" role="tab" id="tab-loans" aria-selected="false" aria-controls="loans-view" tabindex="-1"><span class="ico" data-icon="loans"></span><span class="long">Loan watch</span><span class="short">Loans</span></button>
+      <button class="tab" role="tab" id="tab-promises" aria-selected="false" aria-controls="promises-view" tabindex="-1"><span class="ico" data-icon="promises"></span><span class="long">Promises</span><span class="short">Promises</span></button>
       <button class="tab" role="tab" id="tab-market" aria-selected="false" aria-controls="market-view" tabindex="-1"><span class="ico" data-icon="sign"></span><span class="long">Sign a mentor</span><span class="short">Sign</span></button>
       <button class="tab" role="tab" id="tab-squad" aria-selected="false" aria-controls="squad-view" tabindex="-1"><span class="ico" data-icon="squad"></span><span class="long">Whole squad</span><span class="short">Squad</span></button>
     </div>
@@ -131,7 +134,11 @@
         <div class="notes" id="notes" hidden></div>
 
         <!-- plan -->
-        <div id="plan-view" role="tabpanel" aria-labelledby="tab-plan">
+        <div id="home-view" role="tabpanel" aria-labelledby="tab-home">
+          <section class="view-head"><h2 class="view-title" id="home-title">Since your last save</h2><p class="sub" id="home-sub"></p></section>
+          <div id="home-body"></div>
+        </div>
+        <div id="plan-view" role="tabpanel" aria-labelledby="tab-plan" hidden>
           <div class="cols">
             <div class="main">
               <section class="plan" id="plan-block" aria-labelledby="plan-title">
@@ -217,6 +224,14 @@
         </div>
 
         <!-- sign a mentor -->
+        <div id="loans-view" role="tabpanel" aria-labelledby="tab-loans" hidden>
+          <section class="view-head"><h2 class="view-title">Loan watch</h2><p class="sub">Everyone you've sent out on loan, and how much they're playing at their loan club this season. Least minutes first.</p></section>
+          <div id="loans-body"></div>
+        </div>
+        <div id="promises-view" role="tabpanel" aria-labelledby="tab-promises" hidden>
+          <section class="view-head"><h2 class="view-title">Promises</h2><p class="sub">What you've promised and how long you have left. FM doesn't store whether a promise was kept, so check its Promises screen for that.</p></section>
+          <div id="promises-body"></div>
+        </div>
         <div id="market-view" role="tabpanel" aria-labelledby="tab-market" hidden>
           <h2 class="view-title">Sign a mentor</h2>
           <p class="plain" style="margin:4px 0 14px">Search every club in your save for a senior player whose personality would improve your groups, within your budget.</p>

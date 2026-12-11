@@ -147,7 +147,7 @@ async function load(title, request) {
     report = r;
     resetMarket();
     closePanel();
-    setView("plan");
+    setView("home");
     render(true);
     show("results");
   } catch (e) {
