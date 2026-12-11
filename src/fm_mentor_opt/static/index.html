@@ -223,9 +223,12 @@
             <label>Wage room per week<input id="mk-wage" inputmode="decimal" autocomplete="off" placeholder="From your save" aria-describedby="mk-money-help"></label>
             <button class="btn go" id="mk-go" type="submit">Search the market</button>
           </form>
-          <p class="market-note" id="mk-money-help">Type amounts like 12m or 35k. Leave a box empty for no limit. The first search reads every player in your save, so it takes about as long as opening it. Mentor and mentee ages come from the Mentoring plan.</p>
+          <p class="market-note" id="mk-money-help">Type amounts like 12m or 35k. Leave a box empty for no limit. The first search reads every player in your save, so it takes about as long as opening it. Mentor and mentee ages come from Mentoring ages.</p>
           <p class="market-note">This shows hidden personalities for players you haven’t scouted. If you play an online career with friends, check your group’s rules first.</p>
-          <div class="market-status" id="mk-status" hidden></div>
+          <div class="market-bar">
+            <div class="market-status" id="mk-status" hidden></div>
+            <div class="segs" id="mk-sort" role="group" aria-label="Sort the results" hidden></div>
+          </div>
           <div class="signings" id="signings"></div>
           <p class="fineprint" id="mk-foot" hidden>The fee is the player’s transfer value. Clubs usually ask for more, and players usually want a raise on their current wage. Money is in the save’s own unit, which is normally your game’s currency. Players far more famous than anyone at your club are left out, since they’re unlikely to join.</p>
         </div>
