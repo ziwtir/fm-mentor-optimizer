@@ -361,6 +361,20 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 .map-name { font-weight: 600; }
 .map-name.bad-name { fill: var(--bad); }
 
+/* squad map: pick a group */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.chip { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--panel); color: var(--text); cursor: pointer; }
+.chip:hover { background: var(--raised); }
+.chip[aria-pressed="true"] { background: var(--hi-bg); color: var(--hi-fg); border-color: var(--accent-text); font-weight: 600; }
+.mlink { stroke: var(--accent-text); stroke-width: 1.2; stroke-opacity: 0.45; }
+.mlink.on { stroke-width: 3; stroke-opacity: 1; }
+.mlink.off { stroke-opacity: 0.15; }
+.mapdot.faded circle.mark { opacity: 0.55; }
+.map-name.picked { font-weight: 700; fill: var(--text); }
+.legend .sw-link { width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; background: var(--accent-text); }
+.map-side .legend { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.map-side .fineprint { margin: 12px 0 0; }
+
 /* the logo: circles take the text colour, the link between them the accent */
 .logo-link { stroke: var(--accent-text); }
 .rail .logo-link { stroke: var(--rail-accent); }

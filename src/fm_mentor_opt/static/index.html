@@ -186,21 +186,23 @@
         <!-- squad map -->
         <div id="map-view" role="tabpanel" aria-labelledby="tab-map" hidden>
           <div class="map-wrap">
-            <section class="card map-card">
-              <h2>Squad map</h2>
-              <p class="sub">Higher means a better personality to copy. Further right means more say in the dressing room. Click a dot for the player.</p>
+            <section class="card map-card" aria-labelledby="map-title">
+              <h2 class="view-title" id="map-title">Squad map</h2>
+              <p class="sub">Higher means a better personality to copy. Further right means more say in the dressing room. Pick a group to see who learns from whom, or click a dot for the player.</p>
+              <div class="chips" id="map-chips" role="group" aria-label="Show one group"></div>
               <div id="map"></div>
             </section>
-            <aside class="card map-side" aria-label="How to read the map">
-              <h2 class="card-title">Reading the map</h2>
+            <aside class="card map-side" aria-labelledby="map-side-title">
+              <h2 class="card-title" id="map-side-title">Reading the map</h2>
+              <p class="plain" id="map-side-text"></p>
               <div class="legend">
                 <div><span class="sw-mentor"></span>Mentor in the plan</div>
                 <div><span class="sw-mentee"></span>Young enough to be mentored</div>
                 <div><span class="sw-flagged"></span>Keep out of mentoring</div>
                 <div><span class="sw-other"></span>Everyone else</div>
+                <div><span class="sw-link"></span>Mentee to mentor</div>
               </div>
-              <p class="plain" style="margin-top:14px">The top right is where good mentors live: a strong personality and enough say to pass it on. The bottom right is the danger zone: big say, bad habits.</p>
-              <p class="fineprint" style="margin-top:10px">The whole squad is also listed, with every number, under Whole squad.</p>
+              <p class="fineprint">The whole squad is also listed, with every number, under Whole squad.</p>
             </aside>
           </div>
         </div>

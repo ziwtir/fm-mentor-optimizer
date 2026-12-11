@@ -31,6 +31,7 @@ function setView(v) {
     $(`tab-${name}`).setAttribute("aria-selected", on);
     $(`tab-${name}`).tabIndex = on ? 0 : -1;
   }
+  if (v === "map" && report) renderMap(report);  // drawn at the width it now has
 }
 for (const name of VIEWS) $(`tab-${name}`).onclick = () => setView(name);
 $("tablist").addEventListener("keydown", (e) => {
