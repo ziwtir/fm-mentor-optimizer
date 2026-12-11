@@ -119,3 +119,7 @@ def test_small_text_controls_are_44px_to_the_touch():
         assert rule, selector
         pad = re.search(r"padding: ([\d.]+)px 0", rule.group(1))
         assert pad and text_height + 2 * float(pad.group(1)) > 44, selector
+        # A <button> lays out as inline-block even when told to be inline, so its padding
+        # would make the line taller: a matching negative margin keeps rows the same height.
+        assert f"margin: -{pad.group(1)}px 0" in rule.group(1), selector
+        assert "display: inline-block" in rule.group(1), selector

@@ -240,11 +240,11 @@ table.sheet { width: 100%; border-collapse: collapse; font-size: var(--fs-body);
 .badge.warn { background: var(--lo-bg); color: var(--lo-fg); }
 .sheet tbody tr:not(.ghead):hover { background: var(--raised); }
 .sheet tr.open { background: var(--raised); }
-.pl { all: unset; cursor: pointer; font-weight: 600; color: var(--text); padding: 11px 0; }
+.pl { all: unset; cursor: pointer; font-weight: 600; color: var(--text); display: inline-block; padding: 11px 0; margin: -11px 0; }
 .pl:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pl:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; border-radius: 2px; }
-/* 44px to the touch, the same size to the eye: inline padding doesn't move the line */
-.folders .linkbtn { padding: 12.5px 0; }
+/* 44px to the touch, the same size to the eye: padding with a matching negative margin */
+.folders .linkbtn { display: inline-block; padding: 12.5px 0; margin: -12.5px 0; }
 .who-sub { display: block; color: var(--muted); font-size: var(--fs-note); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
 .dot.mentor { background: var(--mentor-dot); } .dot.mentee { background: var(--accent-text); } .dot.flagged { background: var(--bad); } .dot.other { background: var(--other-dot); }
@@ -398,7 +398,7 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
   .switch-anchor { margin: 0; }
   .switcher { min-height: 48px; }
   .sw-text { display: flex; align-items: baseline; gap: 8px; }
-  .tablist { position: relative; grid-column: 1 / -1; display: flex; gap: 0; margin: 0 -12px; border-bottom: 1px solid var(--rail-line); overflow-x: auto; scrollbar-width: thin; }
+  .tablist { position: relative; grid-column: 1 / -1; display: flex; flex-direction: row; gap: 0; margin: 0 -12px; border-bottom: 1px solid var(--rail-line); overflow-x: auto; scrollbar-width: thin; }
   .tablist .tab { flex: 1 0 72px; }
   .tab { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 2px; border-radius: 0; text-align: center; font-size: var(--fs-note); min-height: 56px; }
   .tab .long, .tab small { display: none; }

@@ -32,6 +32,7 @@ def test_tab_bar_scrolls_inside_itself():
     narrow = css[css.index("@media (max-width: 900px)", css.index(".app.with-rail")) :]
     rule = re.search(r"\n  \.tablist \{([^}]*)\}", narrow)
     assert rule and "overflow-x: auto" in rule.group(1)
+    assert "flex-direction: row" in rule.group(1)  # the wide rail stacks its tabs; this bar doesn't
 
 
 def test_opening_a_save_lands_on_home():
@@ -84,3 +85,21 @@ def test_the_progress_tabs_date_stays_on_one_line():
     css = (STATIC / "css" / "base.css").read_text("utf-8")
     rule = re.search(r"\n\.tab small \{([^}]*)\}", css)
     assert rule and "white-space: nowrap" in rule.group(1)
+
+
+@needs_node
+def test_reloading_shows_on_the_switcher():
+    # In narrow mode (beside FM) the rail's Reload button is hidden: the switcher says it.
+    out = run_page(
+        "report = { club: 'MK Dons', game_date: '2033-03-05', reloadable: true };"
+        " api = () => new Promise(() => {}); reloadSave(false);"
+        " return [$('sw-date').textContent, $('switcher').ariaBusy];"
+    )
+    assert out == ["Reading save…", "true"]
+
+
+def test_popovers_close_when_focus_leaves():
+    from page_files import SCRIPT
+
+    helper = SCRIPT[SCRIPT.index("function popover(") : SCRIPT.index("return { open, close };")]
+    assert '"focusout"' in helper and "relatedTarget" in helper

@@ -12,6 +12,8 @@ async function reloadSave(automatic) {
   const btn = $("reload");
   btn.disabled = true;
   $("reload-label").textContent = "Reading save…";
+  $("switcher").ariaBusy = "true";  // the rail's button is hidden beside FM: the switcher says it too
+  $("sw-date").textContent = "Reading save…";
   try {
     report = await api("/api/reload", settingsBody());
     render(false);
@@ -31,6 +33,8 @@ async function reloadSave(automatic) {
     reloading = false;
     btn.disabled = false;
     $("reload-label").textContent = "Reload save";
+    $("switcher").ariaBusy = "false";
+    renderSwitcherButton(report);
   }
 }
 $("reload").onclick = () => reloadSave(false);

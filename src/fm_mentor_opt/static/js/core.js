@@ -140,6 +140,10 @@ function popover(button, pop, onOpen) {
   document.addEventListener("click", (e) => {
     if (!pop.hidden && !pop.contains(e.target) && !button.contains(e.target)) close(false);
   });
+  // Tabbing out leaves it open over the page otherwise: close it once focus is elsewhere.
+  button.parentElement.addEventListener("focusout", (e) => {
+    if (!pop.hidden && e.relatedTarget && !button.parentElement.contains(e.relatedTarget)) close(false);
+  });
   return { open, close };
 }
 

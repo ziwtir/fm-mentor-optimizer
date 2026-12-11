@@ -69,3 +69,12 @@ def test_the_panel_shows_his_place_and_the_way_through_the_plan():
     assert out["kicker"] == "Mentor in New group with Marco Vell"
     assert "Passes his habits on to" in out["body"]
     assert out["body"].count('class="plink"') == 2 and "+6.0 personality" in out["body"]
+
+
+def test_previous_and_next_say_who_is_shown_now():
+    # Focus stays on the arrow, so a screen reader needs the new name read out.
+    out = run_page(
+        f"report = {json.dumps(R)}; lookup = new Map(report.squad.map((p) => [p.uid, p]));"
+        " openPlayer(1, false); stepPlayer(1); return $('panel-live').textContent;"
+    )
+    assert out == "Theo Marin, 2 of 6 in the plan"

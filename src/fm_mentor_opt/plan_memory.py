@@ -6,7 +6,9 @@ history list, which only reads the club folder itself, never sees it). Stored on
 
 from __future__ import annotations
 
+import os
 import re
+import threading
 from datetime import date, datetime
 from pathlib import Path
 
@@ -69,7 +71,14 @@ class PlanMemory:
     def save(self, club_name: str, plan: RememberedPlan) -> None:
         path = self.path(club_name, plan.source)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(plan.model_dump_json(), encoding="utf-8")
+        # Written whole or not at all: a half-written file would lose the plan and every tick.
+        temp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            temp.write_text(plan.model_dump_json(), encoding="utf-8")
+            os.replace(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
 
 
 def plan_changes(remembered: RememberedPlan, report: AuditReport) -> list[str]:

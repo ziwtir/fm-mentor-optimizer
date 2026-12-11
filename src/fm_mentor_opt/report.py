@@ -16,6 +16,7 @@ from .plan_memory import (
     RememberedMember,
     RememberedPlan,
     group_key,
+    groups_done,
     plan_changes,
     plan_moves,
 )
@@ -284,7 +285,7 @@ def build_report(
         if remembered is None or not remembered.groups  # nothing to compare against
         else {
             "game_date": remembered.game_date.isoformat() if remembered.game_date else None,
-            "set_up": remembered.set_up,
+            "set_up": groups_done(remembered),  # set up in FM or ticked by hand, like the meter
             "total": len(remembered.groups),
             "changes": plan_changes(remembered, report)
             + plan_moves(

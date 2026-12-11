@@ -49,6 +49,18 @@ LIMITS = {"max_mentee_age": (15, 25), "min_mentor_age": (18, 35), "max_group_siz
 
 
 class AppState:
+    def save_plan(self) -> None:
+        """Write the newest plan to its file. Never call it while holding `lock`."""
+        with self.memory_lock:
+            with self.lock:
+                plan, demo, squad = self.last_plan, self.demo, self.squad
+            if plan is None or demo or squad is None:
+                return  # nothing to keep, or the sample squad (kept in memory only)
+            try:
+                self.memory.save(squad.club_name, plan)
+            except OSError:
+                pass  # can't write the app's folder: the plan and ticks still show until it closes
+
     def __init__(self, history: History, settings: Settings | None = None) -> None:
         self.settings = settings or Settings(Path(tempfile.gettempdir()) / "fm-mentor-unused.json")
         self.lock = threading.Lock()
@@ -76,6 +88,9 @@ class AppState:
         # One save in memory at a time: a big one holds over a gigabyte while it's read. Held
         # from opening a save until its game time is read, and for each market search.
         self.heavy = threading.Lock()
+        # Plan files are written one at a time, each with the newest plan, so a tick and an
+        # analysis racing can never leave an older plan on disk. Taken before `lock`, never inside.
+        self.memory_lock = threading.Lock()
         self.load_id = 0  # goes up with every save opened, so late results can be dropped
         self.cancelled: set[str] = set()  # loads the page gave up on (its own tokens)
         self.progress: dict[str, Any] | None = None  # the save being read right now, if any
@@ -449,11 +464,6 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report["ticked"] = sorted(state.ticked)
                 if state.source:
                     state.last_plan = remember(report, state.source, squad.game_date, state.ticked)
-                if not state.demo and state.last_plan is not None:
-                    try:  # keep this plan for the next visit; the last visit stays on show
-                        state.memory.save(squad.club_name, state.last_plan)
-                    except OSError:
-                        pass  # can't write the app's folder: the plan still shows
                 report["source"] = state.source
                 report["reloadable"] = state.source_path is not None
                 report["club_picked"] = bool(
@@ -465,6 +475,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
                 report["plan_text"] = plan_text(report)
                 report["extras_pending"] = state.extras_pending
+            state.save_plan()  # keep this plan for the next visit; the last visit stays on show
             self._json(report)
 
         def _load(
@@ -831,14 +842,10 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._error("Open a save first.", HTTPStatus.CONFLICT)
                 (state.ticked.add if done else state.ticked.discard)(key)
                 ticked = sorted(state.ticked)
-                plan, demo, club = state.last_plan, state.demo, state.squad.club_name
+                plan = state.last_plan
                 if plan is not None:
                     plan = state.last_plan = plan.model_copy(update={"ticked": ticked})
-            if plan is not None and not demo:  # the sample squad's ticks stay in memory only
-                try:
-                    state.memory.save(club, plan)
-                except OSError:
-                    pass  # can't write the app's folder: the tick still shows until the app closes
+            state.save_plan()  # the newest plan, after any write still in flight
             self._json({"ticked": ticked})
 
         def _clubs(self, path: Path, query: str) -> None:

@@ -124,6 +124,8 @@ function stepPlayer(by) {
   const order = planOrder(report.groups), at = order.indexOf(openUid);
   if (at < 0) return;
   openPlayer(order[(at + by + order.length) % order.length], false);
+  const now = lookup.get(openUid);  // focus stays on the arrow: say who's shown now
+  $("panel-live").textContent = now ? `${now.name}, ${$("panel-count").textContent}` : "";
 }
 $("panel-prev").onclick = () => stepPlayer(-1);
 $("panel-next").onclick = () => stepPlayer(1);
