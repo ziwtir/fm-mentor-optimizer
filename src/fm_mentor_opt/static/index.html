@@ -1130,6 +1130,8 @@ function openPlayer(uid, focus = true) {
   else if (flags.length && p.role === "mentee") parts.push(`<div class="callout warn">${esc(flags.join(". "))}.</div>`);
   const slips = (report.trait_warnings || []).filter((w) => w.uid === uid);
   if (slips.length) parts.push(`<div class="callout warn">${slips.map((w) => esc(w.text)).join(" ")}</div>`);
+  const out = (report.unplaced || []).find((x) => x.uid === uid && x.reason);
+  if (out) parts.push(`<div class="callout warn">Left out. ${esc(out.reason)}</div>`);
 
   if (d.personality) {
     const row = (k) => {

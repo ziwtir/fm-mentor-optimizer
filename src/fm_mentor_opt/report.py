@@ -268,7 +268,7 @@ def build_report(
         "left_out": squad.left_out,
         "trait_warnings": warnings,
         "memory": None
-        if remembered is None
+        if remembered is None or not remembered.groups  # nothing to compare against
         else {
             "game_date": remembered.game_date.isoformat() if remembered.game_date else None,
             "set_up": remembered.set_up,

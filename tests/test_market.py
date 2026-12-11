@@ -6,14 +6,16 @@ import types
 from datetime import date
 from types import SimpleNamespace as NS
 
+import pytest
 from conftest import FakeSave, FakeTable, make_player
 from test_load_save import fake_player
 from test_web import base_url, call  # noqa: F401 - base_url is a fixture
 
 from fm_mentor_opt.adapter import load_market
-from fm_mentor_opt.audit import AuditConfig
+from fm_mentor_opt.audit import AuditConfig, audit_squad
 from fm_mentor_opt.market import expected_role, search_market, worth_considering
 from fm_mentor_opt.models import Market, MarketPlayer, Personality, Squad
+from fm_mentor_opt.solver import solve
 
 
 def squad_without_mentors() -> Squad:
@@ -314,3 +316,17 @@ def test_womens_side_of_your_club_is_not_worth_promoting(fake_fmsave):
     fake_fmsave(players, all_clubs=clubs)
     squad = load_save("career.fm")
     assert [p.name for p in squad.prospects] == ["Youth"]
+
+
+def test_the_market_compares_against_the_plan_on_screen():
+    """With a remembered plan, the base plan is the one the app shows, not a fresh one."""
+    mentors = [make_player(u, 28, 16, leadership=20, years_at_club=8.0) for u in (1, 2)]
+    kids = [make_player(u, 17, 10) for u in (100, 101, 102, 103)]
+    squad = Squad(club_name="X", players=mentors + kids)
+    report = audit_squad(squad)
+    fresh = [sorted(a.uid for a in g) for g in solve(report).groups]
+    a, b = fresh
+    other = [[a[0], a[1], b[1]], [b[0], a[2], b[2]]]
+    shown = solve(report, remembered=other)
+    result = search(squad, candidate(500, quality=19), remembered=other)
+    assert result.base_score == pytest.approx(round(shown.score, 2))

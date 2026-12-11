@@ -6,7 +6,7 @@ A Windows desktop app that reads a Football Manager save and plans mentoring gro
 
 - Never commit `.fm` save files or `debug.txt`. Tests use the sample squad or synthetic data, never a real save.
 - The app only reads copies of saves. Never write to a save.
-- Before committing: `uv sync`, `uv run ruff check .`, `uv run pytest`.
+- Before committing: `uv sync`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest`.
 
 ## UI/UX skills
 

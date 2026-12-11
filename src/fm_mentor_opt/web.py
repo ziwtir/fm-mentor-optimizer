@@ -498,6 +498,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             with state.lock:
                 squad, market, path = state.squad, state.market, state.source_path
                 demo, load_id = state.demo, state.load_id
+                last = state.remembered  # compare signings against the plan the app shows
             if squad is None:
                 return self._error("Open a save first.", HTTPStatus.CONFLICT)
             if market is None:
@@ -541,6 +542,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 transfer_budget=transfer,
                 wage_budget=wage,
                 max_group_size=settings.get("max_group_size", 3),
+                remembered=[[m.uid for m in g] for g in last.groups] if last else None,
             )
             payload = market_json(result)
             payload["save_budget"] = {

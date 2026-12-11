@@ -117,12 +117,14 @@ def search_market(
     wage_budget: int | None = None,
     max_group_size: int = 3,
     max_age: int = MAX_AGE,
+    remembered: list[list[int]] | None = None,
 ) -> MarketResult:
-    """The signings that would improve your mentoring most, within budget. Best first."""
+    """The signings that would improve your mentoring most, within budget. Best first.
+    `remembered` is the last visit's plan, so the base plan is the one the app shows."""
     cfg = cfg or AuditConfig()
     report = audit_squad(squad, cfg)
     current = [g.member_uids for g in squad.mentoring_groups]
-    plan = solve(report, max_group_size=max_group_size, current=current)
+    plan = solve(report, max_group_size=max_group_size, current=current, remembered=remembered)
     ours = {p.uid for p in squad.players} | {p.uid for p in squad.prospects}
     reach = max((p.reputation for p in squad.players), default=0) * REPUTATION_REACH
 
@@ -162,7 +164,9 @@ def search_market(
     signings = []
     for _, c, a, role in shortlist[:SHORTLIST]:
         with_him = AuditReport(report.club_name, [*report.players, a], cfg)
-        new_plan = solve(with_him, max_group_size=max_group_size, current=current)
+        new_plan = solve(
+            with_him, max_group_size=max_group_size, current=current, remembered=remembered
+        )
         gain = new_plan.score - plan.score
         if gain < MIN_GAIN:
             continue

@@ -375,3 +375,8 @@ def test_the_trait_rule_is_worked_out_once_per_group(squad, monkeypatch):
     monkeypatch.setattr(traits, "trait_value", counting)
     solve(audit_squad(squad))
     assert calls < 20_000
+
+
+def test_a_remembered_group_that_now_breaks_the_rule_is_not_kept():
+    report = audit_squad(_trap_squad())
+    assert all(100 not in g for g in uids(solve(report, remembered=[[1, 100, 101]])))

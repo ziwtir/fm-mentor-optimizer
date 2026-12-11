@@ -270,3 +270,17 @@ def test_last_visit_says_who_joined_and_how_many_groups_changed():
         "P102 joins the plan.",
         "P103 joins the plan.",
     }
+
+
+def test_a_remembered_plan_with_no_groups_shows_no_last_visit():
+    from fm_mentor_opt.plan_memory import RememberedPlan
+
+    squad = Squad(
+        club_name="X",
+        players=[make_player(1, 28, 16, leadership=20, years_at_club=8.0)]
+        + [make_player(u, 17, 10) for u in (100, 101)],
+    )
+    empty = RememberedPlan(
+        source="s.fm", game_date=None, saved_at="2026-12-11T18:00:00", groups=[], set_up=0
+    )
+    assert build_report(squad, remembered=empty)["memory"] is None

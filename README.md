@@ -44,7 +44,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 252 tests, no real save file needed
+uv run pytest                                         # 346 tests, no real save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign
@@ -76,13 +76,13 @@ Only first-team players go into groups: youth and reserve teams and players out 
 1. tries every possible number of groups, and also starts from the best groups of three,
 2. seeds each with the best available mentor and places mentees greedily,
 3. repairs groups that are short of FM27's three players,
-4. runs a local search (moves and swaps of mentees and mentors, and a spare mentor in a youngster's place) until no single change helps,
+4. runs a local search (moves and swaps of mentees and mentors, a spare mentor in a youngster's place, opening a new group around a spare mentor, and handing a group to a spare mentor so the one it frees can start another) until no change helps,
 
 and keeps the best plan. Results are deterministic.
 
-**The plan sticks.** The app remembers each save's last plan and keeps to it on the next visit unless something clearly better comes along, the same way it keeps groups already set up in FM. The To do card says how many groups were set up last time, and names anyone from that plan who has left, been flagged or aged out. The plan is kept beside the check-ins, in a `plans` folder for each club.
+**The plan sticks.** The app remembers each save's last plan and keeps to it on the next visit unless something clearly better comes along, the same way it keeps groups already set up in FM. The To do card says how many groups were set up last time, names anyone from that plan who has left, been flagged or aged out, names anyone who has joined the plan, and says how many groups are new or changed. The plan is kept beside the check-ins, in a `plans` folder for each club.
 
-**Traits that may slip.** On a single trait, a group's level is worked out the same way as its personality level. A youngster whose Professionalism, Determination or Ambition is 2 or more above his group's level gets a warning, because that trait may slip ("Theo Marin's Ambition (18) is well above his group's (15), so it may slip."). The solver never places a youngster where his Professionalism or Determination would be: those two matter most, so it would rather move him or leave him out.
+**Traits that may slip.** On a single trait, a group's level is worked out the same way as its personality level. A youngster whose Professionalism, Determination or Ambition is 2 or more above his group's level gets a warning, because that trait may slip ("Theo Marin's Ambition (18) is well above his group's (15), so it may slip."). The solver never places a youngster where his Professionalism or Determination would be: those two matter most, so it would rather move him or leave him out. When that breaks up a group already set up in FM, the group and the youngster both say why. When a mentor's hidden personality can't be read, only Determination is checked, because the group's level would otherwise come from the youngsters alone.
 
 ## Assumptions and limitations
 

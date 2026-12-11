@@ -142,3 +142,12 @@ def test_a_settings_change_keeps_the_last_visit(app):
     opened = json.loads(call(base + "/api/open", {"path": str(save)})[1])
     changed = json.loads(call(base + "/api/analyze", {"max_mentee_age": 20})[1])
     assert changed["memory"] == opened["memory"]
+
+
+def test_a_damaged_plan_file_still_shows_the_plan(app):
+    base, save, state = app
+    first = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    state.memory.path("Test United", state.source).write_text("{", encoding="utf-8")
+    again = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    assert again["memory"] is None
+    assert [g["members"] for g in again["groups"]] == [g["members"] for g in first["groups"]]
