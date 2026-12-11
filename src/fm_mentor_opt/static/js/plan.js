@@ -1,4 +1,5 @@
-/* ---------------- settings ---------------- */
+/* ---------------- mentoring ages ---------------- */
+const agesPop = popover($("ages-btn"), $("ages-pop"), () => $("max_mentee_age").focus());
 let timer;
 for (const id of ["max_mentee_age", "min_mentor_age"]) {
   $(id).addEventListener("input", () => {
@@ -67,8 +68,7 @@ function render(animate) {
   $("reload").hidden = !r.reloadable;
 
   renderTiles(r);
-  renderTodo(r);
-  renderGroups(r);
+  renderPlan(r);
   renderKeepout(r);
   renderProspects(r);
   renderCurrent(r);
@@ -79,6 +79,13 @@ function render(animate) {
   watchExtras();
 }
 
+// How a lift reads in a sentence: "a big boost", "little change", "held back".
+function boostPhrase(lift) {
+  const w = boost(lift).word;
+  return w === "Little change" || w === "Held back" || w === "–" ? w.toLowerCase() : `a ${w.toLowerCase()}`;
+}
+
+let highlightBarely = false;
 function renderTiles(r) {
   const cur = r.coverage.current, rec = r.coverage.recommended, n = r.counts.mentees;
   const mentees = r.squad.filter((p) => p.role === "mentee");
@@ -88,86 +95,177 @@ function renderTiles(r) {
   else if (r.extras_pending) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Reading game time…</b>`;
   else if (!mentees.some((p) => p.game_time)) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Not in this save</b>`;
   else if (!r.season_started) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Too early in the season</b>`;
-  else gameTime = `<span>Mentees barely playing</span><b class="${barely ? "warn" : "good"}">${barely} of ${mentees.length}</b>`;
+  else {
+    gameTime = `<span>Mentees barely playing</span><b class="${barely ? "warn" : "good"}">${barely} of ${mentees.length}</b>`
+      + (barely ? `<button class="linkbtn" id="hl-barely" type="button" aria-pressed="${highlightBarely}">${highlightBarely ? "Stop highlighting" : "Highlight them"}</button>` : `<span class="sub">Everyone is getting games</span>`);
+  }
+  const placedSub = r.held_out ? `${r.held_out} left out to protect their Professionalism or Determination`
+    : !n ? "No youngsters to mentor" : rec.mentored >= n ? "Every youngster has a mentor" : `${n - rec.mentored} without a group`;
+  const change = rec.avg_lift == null ? `<b class="mutedtxt tile-word">No groups yet</b>`
+    : `<b>${cur && cur.avg_lift != null ? `${signed(cur.avg_lift)} <span class="arrow">→</span> ` : ""}<span class="good">${signed(rec.avg_lift)}</span></b>`
+      + `<span class="sub">${cur && cur.avg_lift != null ? `From ${boostPhrase(cur.avg_lift)} to ${boostPhrase(rec.avg_lift)}` : `${boostPhrase(rec.avg_lift).replace(/^./, (c) => c.toUpperCase())} on average`}</span>`;
+  const out = r.flagged.length;
   $("tiles").innerHTML = `
-    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow of"> of ${n}</span></b>${r.held_out ? `<small class="mutedtxt">${r.held_out} left out to protect their Professionalism or Determination</small>` : ""}</div>
-    <div class="tile"><span>Effect on their personality</span><b>${cur ? `<span title="${signed(cur.avg_lift)} on average">${boost(cur.avg_lift).word}</span> <span class="arrow">→</span> ` : ""}<span class="good" title="${signed(rec.avg_lift)} on average">${boost(rec.avg_lift).word}</span></b></div>
-    <div class="tile"><span>Keep out of mentoring</span><b class="${r.flagged.length ? "bad" : "good"}">${r.flagged.length ? `${r.flagged.length} player${r.flagged.length === 1 ? "" : "s"}` : "Nobody"}</b></div>
+    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow of"> of ${n}</span></b><span class="sub">${esc(placedSub)}</span></div>
+    <div class="tile"><span>Average personality change</span>${change}</div>
+    <div class="tile"><span>Keep out of mentoring</span><b class="${out ? "bad" : "good"}">${out ? `${out} player${out === 1 ? "" : "s"}` : "Nobody"}</b>${out ? `<button class="linkbtn" id="show-keepout" type="button">Show the list</button>` : `<span class="sub">No bad influences with a big say</span>`}</div>
     <div class="tile">${gameTime}</div>`;
+  document.body.classList.toggle("hl-barely", highlightBarely && barely > 0);
+}
+$("tiles").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "show-keepout") {
+    setView("plan");
+    $("keepout-title").focus();
+    $("keepout-title").scrollIntoView({ block: "start", behavior: "smooth" });
+  } else if (b.id === "hl-barely") {
+    highlightBarely = !highlightBarely;
+    setView("plan");
+    renderTiles(report);
+    $("hl-barely").focus();
+  }
+});
+
+/* ---------------- the plan: steps you tick ---------------- */
+// A step's key: what it is, then its players' uids in ascending order. Kept with the save's plan.
+const tickKey = (kind, uids) => `${kind}:${[...uids].sort((a, b) => a - b).join(",")}`;
+
+function planSteps(r) {
+  const ticked = new Set(r.ticked || []);
+  const uidsOf = (g) => g.members.map((m) => m.uid);
+  const planned = new Set(r.groups.map((g) => tickKey("g", uidsOf(g))));
+  const flagged = new Set(r.flagged.map((p) => p.uid));
+  const out = new Map();
+  for (const g of r.current_groups) for (const x of g.members) if (flagged.has(x.uid)) out.set(x.uid, x.name);
+  const clear = [];
+  if (out.size) {
+    const key = tickKey("out", [...out.keys()]);
+    clear.push({ key, title: `Take ${nameList([...out.values()])} out of mentoring`,
+      detail: out.size === 1 ? "He drags youngsters’ personalities down." : "They drag youngsters’ personalities down.",
+      done: ticked.has(key), locked: false });
+  }
+  for (const g of r.current_groups) {
+    if (!g.members.length || planned.has(tickKey("g", uidsOf(g)))) continue;
+    const key = tickKey("break", uidsOf(g));
+    clear.push({ key, title: `Break up ${g.label} in FM`, detail: `${nameList(g.members.map((x) => x.name))}.`, done: ticked.has(key), locked: false });
+  }
+  const groups = r.groups.map((g) => {
+    const key = tickKey("g", uidsOf(g));
+    return { key, group: g, done: Boolean(g.already) || ticked.has(key), locked: Boolean(g.already) };
+  });
+  return { clear, groups };
 }
 
-function renderTodo(r) {
-  const key = (ids) => [...ids].sort((a, b) => a - b).join(",");
-  const planned = new Set(r.groups.map((g) => key(g.members.map((m) => m.uid))));
-  const flagged = new Set(r.flagged.map((p) => p.uid));
-  const breakUp = r.current_groups.filter((g) => g.members.length && !planned.has(key(g.members.map((m) => m.uid))));
-  const out = [...new Set(r.current_groups.flatMap((g) => g.members.filter((m) => flagged.has(m.uid)).map((m) => m.name)))];
-  const steps = [];
-  if (out.length) steps.push({ done: false, html: `<b>Take ${esc(nameList(out))} out of mentoring.</b> ${out.length === 1 ? "He drags" : "They drag"} youngsters’ personalities down.` });
-  for (const g of breakUp) steps.push({ done: false, html: `<b>Break up ${esc(g.label)}</b> (${esc(nameList(g.members.map((m) => m.name)))}).` });
-  r.groups.forEach((g, i) => {
-    const mentors = g.members.filter((m) => m.role === "mentor").map((m) => m.name);
-    const mentees = g.members.filter((m) => m.role !== "mentor").map((m) => m.name);
-    steps.push({ done: g.already, html: `<b>${esc(g.name || "New group")}:</b> ${esc(nameList(mentors))} with ${esc(nameList(mentees))}${g.already ? ". Already set up" : ""}.` });
-  });
-  $("todo-block").hidden = !steps.length;
-  $("todo-sub").textContent = r.groups_read === false
-    ? "Your current groups couldn't be read from this save, so these steps can't tick themselves off. Set the groups up as listed."
-    : "Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.";
+function doneCount(steps) {
+  const all = [...steps.clear, ...steps.groups];
+  return { done: all.filter((s) => s.done).length, total: all.length };
+}
+
+function planIntro(r) {
+  const s = planSteps(r), n = s.clear.length + s.groups.length;
+  const count = `${n} step${n === 1 ? "" : "s"}.`;
+  if (r.groups_read === false) return `${count} Your current groups couldn't be read from this save, so tick each step yourself once it's done in FM.`;
+  return `${count} Groups you've set up tick themselves when you save in FM and reload here. Tick any step yourself as you go.`;
+}
+
+function gamesText(m, r) {
+  const gt = m.game_time;
+  if (gt) {
+    const games = gt.starts + gt.sub_apps;
+    return games ? `${games} game${games === 1 ? "" : "s"}, ${num(gt.minutes)} min` : "No games yet";
+  }
+  return r.extras_pending ? "Reading game time…" : "–";
+}
+
+const qWidth = (q) => Math.max(0, Math.min(100, Math.round(((q ?? 0) / 20) * 100)));
+const capital = (s) => s.replace(/^./, (c) => c.toUpperCase());
+
+function planRow(m, partial, r) {
+  const mentor = m.role === "mentor";
+  const sub = [`${mentor ? "Mentor" : "Mentee"}, ${(UNIT[m.unit] || "").toLowerCase()}, ${m.age}`];
+  if (partial && !m.stays) sub.push("moves in");
+  const promise = m.promised_game_time ? `<span class="promise" title="You promised him game time by ${esc(dateText(m.promised_game_time))}">Promised games</span>` : "";
+  const barely = m.playing === "barely";
+  const b = mentor ? null : boost(m.lift);
+  const effect = mentor ? `<span class="mutedtxt">Mentor</span>`
+    : `<span class="${b.cls}">${esc(m.boost || b.word)}</span><span class="sub">${signed(m.lift)} personality</span>`;
+  const risks = (m.risks || []).map((x) => `<span class="sub warn">${esc(capital(x))} may slip</span>`).join("");
+  return `<button class="prow${barely ? " barely" : ""}" type="button" data-uid="${m.uid}">`
+    + `<span class="pname"><b>${esc(m.name)}</b>${promise}<span class="sub">${esc(sub.join(" · "))}</span></span>`
+    + `<span class="pq"><span class="num">${fmt(m.quality)}</span><span class="qbar" aria-hidden="true"><i style="width:${qWidth(m.quality)}%"></i></span></span>`
+    + `<span class="pgames${barely ? " warn" : ""}">${esc(gamesText(m, r))}${barely ? `<span class="sub warn">Barely playing</span>` : ""}</span>`
+    + `<span class="peffect">${effect}${risks}</span>`
+    + `<span class="chev">${icon("chevron-right")}</span></button>`;
+}
+
+function groupTitle(g) {
+  const lead = g.members.find((m) => m.role === "mentor") || g.members[0];
+  return g.name || `New group with ${lead ? lead.name : "no mentor"}`;
+}
+
+function tickBox(step, label) {
+  return `<label class="tick${step.locked ? " locked" : ""}"><input type="checkbox" data-key="${esc(step.key)}"${step.done ? " checked" : ""}${step.locked ? " disabled" : ""}>${label}</label>`;
+}
+
+function groupCard(step, i, r) {
+  const g = step.group, title = groupTitle(g);
+  const partial = r.current_groups.length > 0 && !g.already && g.members.some((m) => m.stays);
+  const status = g.already ? `<span class="gstatus">${icon("lock")}Set up in FM</span>`
+    : partial ? `<span class="gstatus">Change this group</span>` : `<span class="gstatus">New group</span>`;
+  return `<article class="card gcard" aria-labelledby="gt-${i}">
+    <header class="ghead"><h3 class="card-title" id="gt-${i}">${esc(title)}</h3><span class="strength" title="Group personality level ${fmt(g.signal)} of 20">${esc(g.strength || ratingWord(g.signal))}</span>${status}${tickBox(step, `<span>Done in FM<span class="sr">: ${esc(title)}</span></span>`)}</header>
+    ${g.members.map((m) => planRow(m, partial, r)).join("")}
+  </article>`;
+}
+
+function renderPlanProgress(r) {
+  const n = doneCount(planSteps(r));
+  $("done-count").textContent = `${n.done} of ${n.total}`;
+  $("done-fill").style.width = `${n.total ? Math.round((n.done / n.total) * 100) : 0}%`;
+  $("donebar").hidden = !n.total;
+  $("allset").hidden = !(n.total && n.done === n.total);
+}
+
+function renderPlan(r) {
+  const s = planSteps(r), none = !r.groups.length;
+  $("plan-intro").textContent = none ? "" : planIntro(r);
   const mem = r.memory;
-  $("todo-memory").hidden = !mem;
-  if (mem) $("todo-memory").textContent = `Last visit${mem.game_date ? ` (${dateText(mem.game_date)})` : ""}: ${mem.set_up} of ${mem.total} group${mem.total === 1 ? "" : "s"} set up.`;
+  $("plan-memory").hidden = !mem;
+  if (mem) $("plan-memory").textContent = `Last visit${mem.game_date ? ` (${dateText(mem.game_date)})` : ""}: ${mem.set_up} of ${mem.total} group${mem.total === 1 ? "" : "s"} set up.`;
   const changes = mem ? mem.changes : [];
-  $("todo-changes").hidden = !changes.length;
-  $("todo-changes").innerHTML = changes.map((c) => `<li>${esc(c)}</li>`).join("");
+  $("plan-changes").hidden = !changes.length;
+  $("plan-changes").innerHTML = changes.map((c) => `<li>${esc(c)}</li>`).join("");
   const slips = r.trait_warnings || [];
   $("slips").hidden = !slips.length;
   $("slip-list").innerHTML = slips.map((w) => `<li>${esc(w.text)}</li>`).join("");
-  const left = steps.filter((s) => !s.done).length;
-  $("todo").innerHTML = steps.map((s) => `<li class="${s.done ? "done" : ""}"><span class="box" aria-hidden="true">${s.done ? icon("check") : ""}</span><span><span class="sr">${s.done ? "Done: " : "To do: "}</span>${s.html}</span></li>`).join("")
-    + (left === 0 && steps.length ? `<li><p class="allset">Everything is set up. Reload after your next save to check it stays that way.</p></li>` : "");
-}
-
-function playerCell(m, sub) {
-  const warn = m.role === "mentee" && seriousFlags(m).length;
-  const red = m.role === "flagged";
-  const promise = m.promised_game_time ? `<span class="promise" title="You promised him game time by ${esc(dateText(m.promised_game_time))}">Promised games</span>` : "";
-  return `<td><span class="dot ${esc(m.role)}" aria-hidden="true"></span>${red ? `<i class="card-icon red" aria-label="Keep out"></i>` : warn ? `<i class="card-icon yellow" aria-label="Caution"></i>` : ""}<button class="pl" data-uid="${m.uid}">${esc(m.name)}</button>${promise}<span class="who-sub">${esc(sub)}</span></td>`;
-}
-function statCells(m) {
-  const gt = m.game_time, mor = morale(m.morale);
-  const minCls = m.playing === "barely" ? "warn" : "";
-  const minTitle = m.playing ? ` title="${esc(PLAYING[m.playing][0])}"` : "";
-  return `<td class="r">${m.age}</td>
-    <td><span class="q ${qClass(m.quality)}" title="Personality ${fmt(m.quality)} of 20">${fmt(m.quality)}</span></td>
-    <td class="r">${Math.round(m.influence * 100)}</td>
-    <td class="r">${apps(gt)}</td>
-    <td class="r ${minCls}"${minTitle}>${gt ? num(gt.minutes) : "–"}${m.playing === "barely" ? `<span class="sr"> (barely playing)</span>` : ""}</td>
-    <td class="r">${rating(gt)}</td>
-    <td class="${mor.cls}">${esc(mor.word)}</td>`;
-}
-const SHEET_HEAD = `<thead><tr><th scope="col">Player</th><th scope="col" class="r">Age</th><th scope="col">Personality</th><th scope="col" class="r"><abbr title="Say in the dressing room, 0–100">Say</abbr></th><th scope="col" class="r"><abbr title="Starts (from the bench)">Apps</abbr></th><th scope="col" class="r">Mins</th><th scope="col" class="r"><abbr title="Average rating">Av rat</abbr></th><th scope="col">Morale</th><th scope="col" class="r">Effect</th></tr></thead>`;
-
-function renderGroups(r) {
-  const none = !r.groups.length;
-  $("groups-wrap").hidden = none;
+  $("clear-card").hidden = !s.clear.length;
+  $("clear-list").innerHTML = s.clear.map((x) => `<li>${tickBox(x, `<span><b>${esc(x.title)}</b><span class="sub">${esc(x.detail)}</span></span>`)}</li>`).join("");
+  $("colhead").hidden = none;
+  $("colhead-title").textContent = s.clear.length ? "Then set up these groups" : "Set up these groups";
+  $("group-cards").innerHTML = s.groups.map((x, i) => groupCard(x, i, r)).join("");
   $("no-groups").hidden = !none;
-  $("no-groups").textContent = none ? "No groups to suggest. You need at least one senior player with a good personality and two young players in the first team. Try raising the mentee age or lowering the mentor age above." : "";
-  if (none) { $("groups").innerHTML = ""; return; }
-  const hasCurrent = r.current_groups.length > 0;
-  $("groups").innerHTML = `<caption class="sr">Recommended mentoring groups</caption>${SHEET_HEAD}` + r.groups.map((g, gi) => {
-    const partial = hasCurrent && !g.already && g.members.some((m) => m.stays);
-    const rows = g.members.map((m) => {
-      const mentor = m.role === "mentor";
-      const b = mentor ? null : boost(m.lift);
-      const word = mentor ? "Mentor" : (m.boost || b.word);
-      const sub = `${mentor ? "Mentor" : "Mentee"} · ${UNIT[m.unit]}${partial && !m.stays ? " · move into this group" : ""}`;
-      return `<tr data-uid="${m.uid}">${playerCell(m, sub)}${statCells(m)}
-        <td class="r ${mentor ? "mutedtxt" : b.cls}" ${mentor ? "" : `title="${signed(m.lift)} personality points (${fmt(m.quality)} now, group level ${fmt(g.signal)})"`}>${esc(word)}</td></tr>`;
-    }).join("");
-    return `<tbody><tr class="ghead"><th colspan="9" scope="rowgroup"><h3>${esc(g.name || "New group")}</h3><span class="strength" title="Group personality level ${fmt(g.signal)} of 20">${esc(g.strength || ratingWord(g.signal))}</span>${g.already ? `<span class="badge done">Already set up</span>` : ""}</th></tr>${rows}</tbody>`;
-  }).join("");
+  $("no-groups").textContent = none ? "No groups to suggest. You need at least one senior player with a good personality and two young players in the first team. Try raising the mentee age or lowering the mentor age under Mentoring ages." : "";
+  $("plan-key").hidden = none;
+  renderPlanProgress(r);
 }
+
+// Ticking a step by hand: shown at once, then remembered with the save's plan.
+$("plan-block").addEventListener("change", async (e) => {
+  const box = e.target.closest && e.target.closest("input[data-key]");
+  if (!box || !report) return;
+  const key = box.dataset.key, done = box.checked, before = report.ticked || [];
+  report.ticked = done ? [...new Set([...before, key])] : before.filter((k) => k !== key);
+  renderPlanProgress(report);
+  try {
+    report.ticked = (await api("/api/tick", { key, done })).ticked;
+  } catch {
+    report.ticked = before;
+    box.checked = !done;
+    toast("Couldn't save that tick. Try again.", true);
+  }
+  renderPlanProgress(report);
+});
 
 function renderKeepout(r) {
   $("keepout-block").hidden = !r.flagged.length;

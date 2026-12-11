@@ -107,44 +107,55 @@
             <p class="summary" id="summary"></p>
             <p class="source"><span id="source"></span><button class="linkbtn" id="change-club" hidden>Not your club?</button></p>
           </div>
-          <div class="head-actions"><button class="btn" id="copy-plan">Copy plan</button></div>
+          <div class="head-actions">
+            <div class="pop-anchor">
+              <button class="btn" id="ages-btn" type="button" aria-expanded="false" aria-controls="ages-pop"><span class="ico" data-icon="sliders"></span>Mentoring ages</button>
+              <div class="popover" id="ages-pop" role="dialog" aria-labelledby="ages-title" hidden>
+                <p class="pop-title" id="ages-title">Mentoring ages</p>
+                <label class="age-row" for="max_mentee_age">Mentees aged <input id="max_mentee_age" type="number" min="15" max="25" inputmode="numeric"> and under</label>
+                <label class="age-row" for="min_mentor_age">Mentors aged <input id="min_mentor_age" type="number" min="18" max="35" inputmode="numeric"> and over</label>
+                <p class="note">Groups have three players, as in FM27.</p>
+                <p class="busy" id="busy" role="status" hidden>Updating…</p>
+              </div>
+            </div>
+            <button class="btn" id="copy-plan" type="button"><span class="ico" data-icon="copy"></span>Copy plan</button>
+          </div>
         </div>
         <div class="tiles" id="tiles"></div>
         <div class="notes" id="notes" hidden></div>
 
         <!-- plan -->
         <div id="plan-view" role="tabpanel" aria-labelledby="tab-plan">
-          <form class="settings" id="settings" onsubmit="return false">
-            Mentees aged <input id="max_mentee_age" type="number" min="15" max="25" inputmode="numeric" aria-label="Oldest age to count as a mentee"> and under, mentors aged
-            <input id="min_mentor_age" type="number" min="18" max="35" inputmode="numeric" aria-label="Youngest age to count as a mentor"> and over. Groups have three players, as in FM27.
-            <span class="busy" id="busy" hidden>Updating…</span>
-          </form>
           <div class="cols">
             <div class="main">
-              <section class="card" id="todo-block">
-                <h2>To do in FM</h2>
-                <p class="sub" id="todo-sub">Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.</p>
-                <p class="sub" id="todo-memory" hidden></p>
-                <ul class="slips" id="todo-changes" hidden></ul>
-                <ol class="todo" id="todo"></ol>
-                <div id="slips" hidden>
-                  <h3 class="slips-head">Heads up</h3>
+              <section class="plan" id="plan-block" aria-labelledby="plan-title">
+                <div class="plan-head">
+                  <div>
+                    <h2 class="view-title" id="plan-title">Your plan in FM</h2>
+                    <p class="plain" id="plan-intro"></p>
+                  </div>
+                  <div class="donebar" id="donebar"><span>Done in FM</span><b id="done-count"></b><span class="bar" aria-hidden="true"><i id="done-fill"></i></span></div>
+                </div>
+                <p class="plain" id="plan-memory" hidden></p>
+                <ul class="changes" id="plan-changes" hidden></ul>
+                <div class="card heads-up" id="slips" hidden>
+                  <h3 class="card-title">Heads up</h3>
                   <ul class="slips" id="slip-list"></ul>
                 </div>
-              </section>
-              <section aria-labelledby="groups-title">
-                <h2 id="groups-title" class="view-title" style="margin-bottom:4px">Recommended groups</h2>
-                <p class="plain" style="margin-bottom:12px">Young players pick up the personality of the senior players they’re grouped with. Click a name to see why.</p>
-                <div class="sheet-wrap" id="groups-wrap">
-                  <table class="sheet" id="groups"></table>
-                  <p class="key">Personality is 1–20, like FM attributes. Say is how much a player’s habits rub off, 0–100. Apps are starts (and from the bench), with minutes and average rating, for the first team this season.</p>
+                <div class="card clear-card" id="clear-card" hidden>
+                  <h3 class="card-title"><span class="dot flagged" aria-hidden="true"></span>First, clear out your current groups</h3>
+                  <ul class="ticks" id="clear-list"></ul>
                 </div>
+                <div class="colhead" id="colhead" aria-hidden="true"><span id="colhead-title">Set up these groups</span><span>Personality</span><span>Playing time</span><span>Effect</span></div>
+                <div class="gcards" id="group-cards"></div>
+                <p class="allset" id="allset" hidden>Everything is set up. Reload after your next save to check it stays that way.</p>
                 <p class="plain" id="no-groups" hidden></p>
+                <p class="fineprint" id="plan-key">Personality is 1–20, like FM attributes. Games and minutes are for the first team this season.</p>
               </section>
             </div>
             <aside class="side" aria-label="More for this plan">
               <section class="card" id="keepout-block">
-                <h2 class="bad">Keep out of mentoring</h2>
+                <h2 class="bad" id="keepout-title" tabindex="-1">Keep out of mentoring</h2>
                 <p class="sub">Influential players whose habits would rub off on your youngsters. Leave them out of every group.</p>
                 <div id="keepout"></div>
               </section>

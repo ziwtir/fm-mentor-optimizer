@@ -55,7 +55,7 @@ def test_only_the_apps_own_api_is_called():
     assert calls <= {
         "/api/saves", "/api/folders", "/api/folders/remove", "/api/open", "/api/forget-club",
         "/api/clubs", "/api/upload", "/api/demo", "/api/analyze", "/api/extras", "/api/market",
-        "/api/ping", "/api/bye", "/api/reload", "/api/save-status", "/api/theme",
+        "/api/ping", "/api/bye", "/api/reload", "/api/save-status", "/api/theme", "/api/tick",
     }  # fmt: skip
     assert {"/api/extras", "/api/open", "/api/analyze", "/api/market"} <= calls
 

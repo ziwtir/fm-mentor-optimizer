@@ -6,6 +6,7 @@ history list, which only reads the club folder itself, never sees it). Stored on
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -27,6 +28,14 @@ class RememberedPlan(BaseModel):
     saved_at: datetime
     groups: list[list[RememberedMember]]
     set_up: int  # groups already set up in FM at the time
+    # Steps the user ticked by hand ("Done in FM"), as tick keys. Part 1's files have none.
+    ticked: list[str] = []
+    club: str = ""  # the club's name as the app shows it, for the start screen
+
+
+# A ticked step: a group to set up (g), players to take out (out) or a group to break up
+# (break), each named by its players' uids in ascending order.
+TICK_KEY = re.compile(r"(g|out|break):\d+(,\d+)*")
 
 
 class PlanMemory:

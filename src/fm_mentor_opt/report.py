@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from typing import Any
@@ -343,10 +344,14 @@ def about(squad: Squad | None = None) -> dict[str, Any]:
     }
 
 
-def remember(r: dict[str, Any], source: str, game_date: date | None) -> RememberedPlan:
-    """The plan just shown, to keep for the next visit."""
+def remember(
+    r: dict[str, Any], source: str, game_date: date | None, ticked: Iterable[str] = ()
+) -> RememberedPlan:
+    """The plan just shown, and the steps ticked by hand, to keep for the next visit."""
     return RememberedPlan(
         source=source,
+        club=r["club"],
+        ticked=sorted(set(ticked)),
         game_date=game_date,
         saved_at=datetime.now().replace(microsecond=0),
         groups=[

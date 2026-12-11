@@ -39,7 +39,7 @@ from .desktop import Lifecycle, app_data_dir
 from .history import CheckIn, History, earlier_than, sort_key
 from .market import MAX_AGE, search_market, worth_considering
 from .models import Market, Squad
-from .plan_memory import PlanMemory, RememberedPlan
+from .plan_memory import TICK_KEY, PlanMemory, RememberedPlan
 from .progress import compare
 from .report import about, build_report, market_json, plan_text, remember
 from .settings import THEMES, Settings, folder_from_input
@@ -63,6 +63,8 @@ class AppState:
             else Path(tempfile.gettempdir()) / "fm-mentor-unused"
         )
         self.remembered: RememberedPlan | None = None  # read once per save opened
+        self.ticked: set[str] = set()  # steps ticked by hand ("Done in FM") for this save
+        self.last_plan: RememberedPlan | None = None  # the plan last shown, as saved
         self.current: CheckIn | None = None
         self.checkins: list[CheckIn] = []  # for the open club, oldest first
         self.baseline_id: str | None = None
@@ -354,11 +356,12 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 if squad is None:
                     return self._error("Open a save first.", HTTPStatus.CONFLICT)
                 report = build_report(squad, **(settings or {}), remembered=state.remembered)
-                if not state.demo and state.source:
+                report["ticked"] = sorted(state.ticked)
+                if state.source:
+                    state.last_plan = remember(report, state.source, squad.game_date, state.ticked)
+                if not state.demo and state.last_plan is not None:
                     try:  # keep this plan for the next visit; the last visit stays on show
-                        state.memory.save(
-                            squad.club_name, remember(report, state.source, squad.game_date)
-                        )
+                        state.memory.save(squad.club_name, state.last_plan)
                     except OSError:
                         pass  # can't write the app's folder: the plan still shows
                 report["source"] = state.source
@@ -420,6 +423,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     state.source_path, state.loaded_mtime = path, mtime
                     state.demo, state.market = demo, None
                     state.remembered = None if demo else state.memory.load(squad.club_name, source)
+                    state.ticked = set(state.remembered.ticked) if state.remembered else set()
+                    state.last_plan = None
                     if demo:
                         state.checkins = demo_checkins(squad)
                         state.current = state.checkins[-1]
@@ -518,6 +523,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 except OSError as exc:
                     return self._error("Couldn't save the theme.", 500, exc)
                 return self._json({"theme": theme})
+            if self.path == "/api/tick":
+                return self._tick(body)
             if self.path == "/api/forget-club":
                 state.settings.forget_club(Path(str(body.get("path", ""))))
                 return self._json({"ok": True})
@@ -608,6 +615,30 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "wage": market.wage_room,
             }
             self._json(payload)
+
+        def _tick(self, body: dict[str, Any]) -> None:
+            """Tick or untick a step of the plan by hand; remembered with the save's plan."""
+            key, done = body.get("key"), body.get("done")
+            if (
+                not isinstance(key, str)
+                or not TICK_KEY.fullmatch(key)
+                or not isinstance(done, bool)
+            ):
+                return self._error("Couldn't tick that step. Reload the save and try again.")
+            with state.lock:
+                if state.squad is None:
+                    return self._error("Open a save first.", HTTPStatus.CONFLICT)
+                (state.ticked.add if done else state.ticked.discard)(key)
+                ticked = sorted(state.ticked)
+                plan, demo, club = state.last_plan, state.demo, state.squad.club_name
+                if plan is not None:
+                    plan = state.last_plan = plan.model_copy(update={"ticked": ticked})
+            if plan is not None and not demo:  # the sample squad's ticks stay in memory only
+                try:
+                    state.memory.save(club, plan)
+                except OSError:
+                    pass  # can't write the app's folder: the tick still shows until the app closes
+            self._json({"ticked": ticked})
 
         def _clubs(self, path: Path, query: str) -> None:
             if path.suffix.lower() != ".fm" or not path.is_file():

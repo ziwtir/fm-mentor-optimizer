@@ -75,3 +75,26 @@ def test_a_mentor_who_no_longer_qualifies_is_named():
         "X", [_audit(1, "other"), _audit(100, "mentee"), _audit(101, "mentee")], AuditConfig()
     )
     assert plan_changes(plan, report) == ["P1 is no longer a mentor."]
+
+
+def test_part1_plan_files_still_load(tmp_path):
+    # Part 1 wrote plans without the club's name or the ticked steps.
+    memory = PlanMemory(tmp_path)
+    path = memory.path("X FC", "Career.fm")
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '{"source": "Career.fm", "game_date": "2033-03-05", "saved_at": "2026-12-11T18:00:00",'
+        ' "groups": [[{"uid": 1, "name": "P1", "role": "mentor"}]], "set_up": 0}',
+        encoding="utf-8",
+    )
+    plan = memory.load("X FC", "Career.fm")
+    assert plan is not None and plan.club == "" and plan.ticked == []
+
+
+def test_tick_keys():
+    from fm_mentor_opt.plan_memory import TICK_KEY
+
+    for good in ("g:1,2,3", "out:7", "break:10,200"):
+        assert TICK_KEY.fullmatch(good), good
+    for bad in ("g:", "g:1,", "x:1", "g:1;2", "g:a", " g:1", "g:1\n", "G:1"):
+        assert not TICK_KEY.fullmatch(bad), bad

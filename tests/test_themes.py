@@ -39,6 +39,10 @@ TEXT_PAIRS = [
     ("rail-text", "rail-line"),
     ("rail-muted", "rail-line"),
     ("warn", "warn-bg"),
+    # a barely-playing row the user highlighted
+    ("text", "warn-bg"),
+    ("muted", "warn-bg"),
+    ("accent-text", "warn-bg"),
 ]
 GRAPHIC_PAIRS = [
     ("accent", "panel"),

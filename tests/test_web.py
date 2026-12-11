@@ -220,3 +220,45 @@ def test_an_unknown_theme_is_refused(base_url):
         )
     status, body = call(base_url + "/")
     assert b'data-theme="graphite"' in body
+
+
+def test_ticks_survive_reopening(app):
+    base, save, state = app
+    call(base + "/api/open", {"path": str(save)})
+    status, body = call(base + "/api/tick", {"key": "g:1,2,4", "done": True})
+    assert status == 200 and json.loads(body) == {"ticked": ["g:1,2,4"]}
+    again = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    assert again["ticked"] == ["g:1,2,4"]
+    call(base + "/api/tick", {"key": "g:1,2,4", "done": False})
+    assert json.loads(call(base + "/api/open", {"path": str(save)})[1])["ticked"] == []
+
+
+def test_a_settings_change_keeps_the_ticks(app):
+    base, save, _ = app
+    call(base + "/api/open", {"path": str(save)})
+    call(base + "/api/tick", {"key": "out:1", "done": True})
+    changed = json.loads(call(base + "/api/analyze", {"max_mentee_age": 20})[1])
+    assert changed["ticked"] == ["out:1"]
+    assert json.loads(call(base + "/api/open", {"path": str(save)})[1])["ticked"] == ["out:1"]
+
+
+def test_tick_rejects_bad_input(app):
+    base, save, _ = app
+    assert call(base + "/api/tick", {"key": "g:1", "done": True})[0] == 409  # nothing open
+    call(base + "/api/open", {"path": str(save)})
+    for body in (
+        {"key": "g:1;rm", "done": True},
+        {"key": "x:1", "done": True},
+        {"key": "g:1", "done": "yes"},
+        {"key": ["g:1"], "done": True},
+        {"done": True},
+    ):
+        assert call(base + "/api/tick", body)[0] == 400, body
+
+
+def test_demo_ticks_stay_in_memory(base_url, tmp_path):
+    call(base_url + "/api/demo", {})
+    status, body = call(base_url + "/api/tick", {"key": "g:1,2,3", "done": True})
+    assert status == 200
+    assert json.loads(call(base_url + "/api/analyze", {})[1])["ticked"] == ["g:1,2,3"]
+    assert not list((tmp_path / "history").rglob("plans/*.json"))

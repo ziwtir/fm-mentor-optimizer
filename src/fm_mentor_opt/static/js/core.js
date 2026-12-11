@@ -121,6 +121,32 @@ function showError(el, e) {
 
 const settingsBody = () => ({ max_mentee_age: +$("max_mentee_age").value, min_mentor_age: +$("min_mentor_age").value });
 
+// A small popover under a button. The button, Escape or a click outside closes it; closing with
+// the keyboard gives focus back to the button. It flips to the left edge when it would run off.
+function popover(button, pop, onOpen) {
+  const close = (refocus = true) => {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (refocus) button.focus();
+  };
+  const open = () => {
+    const box = button.getBoundingClientRect();
+    pop.classList.toggle("flip", box.right - 320 < 8);
+    pop.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    if (onOpen) onOpen();
+  };
+  button.addEventListener("click", () => (pop.hidden ? open() : close()));
+  button.parentElement.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); close(); }
+  });
+  document.addEventListener("click", (e) => {
+    if (!pop.hidden && !pop.contains(e.target) && !button.contains(e.target)) close(false);
+  });
+  return { open, close };
+}
+
 let toastTimer;
 function toast(message, isError) {
   const el = $("toast");

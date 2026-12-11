@@ -81,8 +81,8 @@ function openPlayer(uid, focus = true) {
   if (p.action) parts.push(`<div class="callout info" style="margin-top:12px">${esc(p.action)}.</div>`);
 
   $("panel-body").innerHTML = parts.join("");
-  document.querySelectorAll("tr.open").forEach((tr) => tr.classList.remove("open"));
-  document.querySelectorAll(`tr[data-uid="${uid}"]`).forEach((tr) => tr.classList.add("open"));
+  document.querySelectorAll(".open[data-uid]").forEach((el) => el.classList.remove("open"));
+  document.querySelectorAll(`tr[data-uid="${uid}"], .prow[data-uid="${uid}"]`).forEach((el) => el.classList.add("open"));
   $("panel").hidden = false;
   if (focus) $("panel-close").focus();
 }
@@ -91,7 +91,7 @@ function closePanel() {
   if (openUid == null && $("panel").hidden) return;
   openUid = null;
   $("panel").hidden = true;
-  document.querySelectorAll("tr.open").forEach((tr) => tr.classList.remove("open"));
+  document.querySelectorAll(".open[data-uid]").forEach((el) => el.classList.remove("open"));
   if (panelReturn && document.contains(panelReturn)) panelReturn.focus();
   panelReturn = null;
 }
@@ -100,7 +100,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("pane
 // One listener for every player name and map dot, wherever they are drawn.
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-uid]");
-  if (el && (el.classList.contains("pl") || el.classList.contains("mapdot"))) openPlayer(Number(el.dataset.uid));
+  if (el && ["pl", "prow", "mapdot"].some((c) => el.classList.contains(c))) openPlayer(Number(el.dataset.uid));
 });
 document.addEventListener("keydown", (e) => {
   const el = e.target.closest && e.target.closest(".mapdot");
