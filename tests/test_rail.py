@@ -38,3 +38,27 @@ def test_switcher_lists_recent_saves():
     demo = run_page(f"return switcherItems({json.dumps(saves[:2])}, null, false);")
     assert [x["kind"] for x in demo] == ["save", "save", "all"]
     assert not any(x["current"] for x in demo)
+
+
+@needs_node
+def test_switcher_entries_keep_their_key_through_a_redraw():
+    # The list redraws when the fresh save list arrives. Each entry needs a key that doesn't
+    # change, so the focused entry can be focused again (otherwise focus drops to the page and
+    # Escape stops closing the switcher).
+    saves = [save(i) for i in range(3)]
+    html = run_page(
+        f"shownSaves = {json.dumps(saves)};"
+        " report = { path: 'C:/saves/s0.fm', reloadable: true };"
+        " renderSwitcher(); return $('switcher-list').innerHTML;"
+    )
+    keys = re.findall(r'data-key="([^"]+)"', html)
+    assert keys == ["save:C:/saves/s1.fm", "save:C:/saves/s2.fm", "reload", "all"]
+
+
+def test_the_progress_tabs_date_stays_on_one_line():
+    # "since Aug 12" broke after "Aug" in the wider Home kit and Pitch by day fonts.
+    from page_files import STATIC
+
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    rule = re.search(r"\n\.tab small \{([^}]*)\}", css)
+    assert rule and "white-space: nowrap" in rule.group(1)

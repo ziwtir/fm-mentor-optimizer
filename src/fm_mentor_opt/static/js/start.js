@@ -245,11 +245,19 @@ function switcherItems(saves, currentPath, reloadable) {
 }
 
 function renderSwitcher() {
+  // The list redraws when the fresh save list arrives: focus the same entry again afterwards,
+  // or focus drops to the page and Escape stops closing the switcher.
+  const list = $("switcher-list");
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const items = switcherItems(shownSaves, report && report.path, Boolean(report && report.reloadable));
   $("switcher-list").innerHTML = items.map((x, i) => x.kind === "save" && x.current
     ? `<div class="sw-item current"><b>${esc(x.label)}</b><span class="sub">Open now</span></div>`
-    : `<button class="sw-item${x.kind === "save" ? "" : " action"}" type="button" data-i="${i}">${x.kind === "reload" ? icon("refresh") : ""}<span><b>${esc(x.label)}</b>${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ""}</span></button>`).join("");
+    : `<button class="sw-item${x.kind === "save" ? "" : " action"}" type="button" data-i="${i}" data-key="${esc(x.kind === "save" ? `save:${x.path}` : x.kind)}">${x.kind === "reload" ? icon("refresh") : ""}<span><b>${esc(x.label)}</b>${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ""}</span></button>`).join("");
   $("switcher-list").dataset.items = JSON.stringify(items);
+  if (focused) {
+    const again = [...list.querySelectorAll("button")].find((b) => b.dataset.key === focused);
+    (again || list.querySelector("button") || $("switcher")).focus();
+  }
 }
 
 function renderSwitcherButton(r) {

@@ -45,7 +45,7 @@ button.sw-item:hover { background: var(--panel); }
 .tab svg { flex: none; }
 .tab:hover { background: var(--rail-line); color: var(--rail-text); }
 .tab[aria-selected="true"] { background: var(--rail-line); color: var(--rail-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--rail-accent); }
-.tab small { margin-left: auto; font-size: var(--fs-note); color: var(--rail-muted); font-weight: 400; }
+.tab small { margin-left: auto; font-size: var(--fs-note); color: var(--rail-muted); font-weight: 400; white-space: nowrap; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 4px 0; }
 .rail-foot p { margin: 4px 8px 0; font-size: var(--fs-note); color: var(--rail-muted); }
 .rail .switcher:focus-visible, .rail .tab:focus-visible { outline-color: var(--rail-accent); }
