@@ -300,3 +300,124 @@ def test_sweep_temp_only_removes_old_app_folders(tmp_path, monkeypatch):
     os.utime(other, (day_ago, day_ago))
     assert web.sweep_temp() == 1
     assert not old.exists() and fresh.exists() and other.exists()
+
+
+# ---------------------------------------------------------------- loading in stages
+
+
+def test_stages_are_reported_in_order(monkeypatch):
+    seen = []
+    install(monkeypatch, lambda path: SlowSave())
+    start_load("x.fm", stage=lambda name, info: seen.append((name, info))).close()
+    assert seen == [("club", {}), ("players", {"club": "Test United"}), ("groups", {"players": 2})]
+
+
+class GatedSave(SlowSave):
+    """Holds the players stage until the test lets it go."""
+
+    def __init__(self, gate, **kw):
+        super().__init__(**kw)
+        self.players_gate = gate
+
+    def players(self):
+        assert self.players_gate.wait(10), "test never released the players"
+        return super().players()
+
+
+def progress(base):
+    return json.loads(call(base + "/api/progress")[1])
+
+
+def test_progress_reports_the_stage(app, monkeypatch):
+    base, saves, state = app
+    gate = threading.Event()
+    install(monkeypatch, lambda path: GatedSave(gate))
+    done = {}
+    t = threading.Thread(
+        target=lambda: done.update(
+            r=call(base + "/api/open", {"path": str(saves / "first.fm"), "load": "a1"})
+        )
+    )
+    t.start()
+    assert wait_until(lambda: progress(base)["stage"] == "players")
+    p = progress(base)
+    assert p["load"] == "a1" and p["club"] == "Test United"
+    assert p["size_mb"] == 0.0 and isinstance(p["estimate"], (int, float))
+    assert p["stage_elapsed"] >= 0 and p["elapsed"] >= p["stage_elapsed"]
+    gate.set()
+    t.join(5)
+    assert done["r"][0] == 200
+    assert progress(base) == {"stage": None}
+
+
+def test_a_cancelled_read_never_replaces_the_next_save(app, monkeypatch):
+    base, saves, state = app
+    gate = threading.Event()
+    opened = []
+
+    def opener(path):
+        save = SlowSave(name="Second FC") if opened else GatedSave(gate, name="First FC")
+        opened.append(save)
+        return save
+
+    install(monkeypatch, opener)
+    first, second = {}, {}
+    a = threading.Thread(
+        target=lambda: first.update(
+            r=call(base + "/api/open", {"path": str(saves / "first.fm"), "load": "a1"})
+        )
+    )
+    a.start()
+    assert wait_until(lambda: progress(base)["stage"] == "players")
+    assert call(base + "/api/cancel", {"load": "a1"})[0] == 200
+    b = threading.Thread(
+        target=lambda: second.update(
+            r=call(base + "/api/open", {"path": str(saves / "second.fm"), "load": "b1"})
+        )
+    )
+    b.start()
+    gate.set()
+    a.join(5)
+    b.join(5)
+    status, body = first["r"]
+    assert status == 200 and json.loads(body) == {"cancelled": True}
+    status, body = second["r"]
+    assert status == 200 and json.loads(body)["club"] == "Second FC"
+    assert wait_until(lambda: not extras_pending(base))
+    assert json.loads(call(base + "/api/analyze", {})[1])["club"] == "Second FC"
+    assert all(s.closed for s in opened)
+    assert state.heavy.acquire(timeout=1)
+    state.heavy.release()
+
+
+def test_a_cancel_that_arrives_first_still_cancels(app, monkeypatch):
+    # The page posts Cancel straight after Open; the two can reach the app in either order.
+    base, saves, state = app
+    install(monkeypatch, lambda path: SlowSave())
+    assert call(base + "/api/cancel", {"load": "early"})[0] == 200
+    status, body = call(base + "/api/open", {"path": str(saves / "first.fm"), "load": "early"})
+    assert status == 200 and json.loads(body) == {"cancelled": True}
+    assert call(base + "/api/analyze", {})[0] == 409  # nothing was opened
+
+
+def test_cancel_needs_a_load(app):
+    base, _, _ = app
+    for body in ({}, {"load": 5}, {"load": "x" * 200}):
+        assert call(base + "/api/cancel", body)[0] == 400, body
+
+
+def test_the_players_stage_time_is_remembered(app, monkeypatch):
+    base, saves, state = app
+    big = saves / "big.fm"
+    with big.open("wb") as f:
+        f.truncate(3 * 1024 * 1024)  # 3 MB, so the rate is worth keeping
+
+    class Sleepy(SlowSave):
+        def players(self):
+            time.sleep(0.3)  # 0.3 s for 3 MB
+            return super().players()
+
+    install(monkeypatch, lambda path: Sleepy())
+    assert state.settings.read_rate is None
+    assert call(base + "/api/open", {"path": str(big)})[0] == 200
+    assert 0.09 <= state.settings.read_rate <= 0.2

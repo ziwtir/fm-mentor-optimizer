@@ -91,7 +91,7 @@ def test_game_date_is_pinned_down_by_the_whole_squad():
 @pytest.fixture
 def server(tmp_path, monkeypatch):
     saves = iter([squad(date(2027, 8, 1), 9, 10), squad(date(2028, 1, 1), 12, 10)])
-    monkeypatch.setattr(web, "start_copy_load", lambda path, club_uid=None: next(saves))
+    monkeypatch.setattr(web, "start_copy_load", lambda path, club_uid=None, stage=None: next(saves))
     srv, _ = web.create_server(0, history_dir=tmp_path / "history")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path

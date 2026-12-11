@@ -28,3 +28,13 @@ def test_a_theme_is_remembered(tmp_path):
 def test_the_three_themes_and_their_window_colours():
     assert THEMES == {"graphite": "Graphite", "kit": "Home kit", "pitch": "Pitch by day"}
     assert THEME_BACKGROUNDS == {"graphite": "#101315", "kit": "#0B2629", "pitch": "#F4F5EF"}
+
+
+def test_read_rate_is_remembered(tmp_path):
+    path = tmp_path / "settings.json"
+    assert Settings(path).read_rate is None
+    Settings(path).set_read_rate(0.0812)
+    assert Settings(path).read_rate == 0.0812
+    for junk in ('"x"', "-1", "0", "true", "1e9"):
+        path.write_text(f'{{"read_rate": {junk}}}', encoding="utf-8")
+        assert Settings(path).read_rate is None, junk

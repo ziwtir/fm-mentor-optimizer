@@ -76,6 +76,20 @@ class Settings:
         self.data["theme"] = key
         self._save()
 
+    @property
+    def read_rate(self) -> float | None:
+        """Seconds per MB the last save took to read its players, or None before the first."""
+        value = self.data.get("read_rate")
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return float(value) if 0 < value < 10 else None
+
+    def set_read_rate(self, rate: float) -> None:
+        if not 0 < rate < 10:
+            raise ValueError(f"Not a reading speed: {rate!r}")
+        self.data["read_rate"] = round(rate, 4)
+        self._save()
+
     def _save(self) -> None:
         """Write the whole file at once: a reader (or a crash) never sees half of it."""
         with self._lock:

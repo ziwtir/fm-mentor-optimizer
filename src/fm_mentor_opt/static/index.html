@@ -78,9 +78,13 @@
       </section>
 
       <!-- 2. Reading -->
-      <section id="loading" hidden>
-        <p id="loading-text">Reading your save…</p>
-        <div class="meter" aria-hidden="true"></div>
+      <section id="loading" hidden aria-labelledby="loading-title">
+        <h1 id="loading-title">Opening your save</h1>
+        <p class="lede" id="loading-text">Long careers take up to a minute to read.</p>
+        <ol class="stages" id="load-steps"></ol>
+        <p class="sr" id="load-status" role="status"></p>
+        <p class="fineprint load-tip">While you wait: FM only lets first-team players mentor, so the app lists your best youth players separately, under Worth promoting.</p>
+        <button class="btn" id="load-cancel" type="button">Cancel</button>
       </section>
 
       <!-- 2b. Which club? -->

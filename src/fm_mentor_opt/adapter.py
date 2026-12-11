@@ -479,10 +479,16 @@ def with_season_extras(career_save: Any, squad: Squad) -> Squad:
     )
 
 
+# Told when reading a save moves on: "club", then "players" ({"club": name}), then "groups"
+# ({"players": how many at the club}). It may raise to stop the read; the save is then closed.
+StageFn = Callable[[str, dict[str, Any]], None]
+
+
 def start_load(
     path: str | Path,
     club_uid: int | None = None,
     cleanup: Callable[[], None] | None = None,
+    stage: StageFn | None = None,
 ) -> SaveLoad:
     """Open a save and read the plan's data. Pass club_uid when the user picked their club.
 
@@ -499,7 +505,7 @@ def start_load(
         career_save = None
         try:
             career_save = fmsave.open(str(path))
-            read = _read_save(career_save, club_uid)
+            read = _read_save(career_save, club_uid, stage)
         except BaseException as exc:
             try:
                 if career_save is not None:
@@ -514,9 +520,14 @@ def start_load(
     return SaveLoad(career_save, squad, cleanup)
 
 
-def load_save(path: str | Path, club_uid: int | None = None, extras: bool = True) -> Squad:
+def load_save(
+    path: str | Path,
+    club_uid: int | None = None,
+    extras: bool = True,
+    stage: StageFn | None = None,
+) -> Squad:
     """Read a save in one go. Pass club_uid when the user has told us which club is theirs."""
-    staged = start_load(path, club_uid)
+    staged = start_load(path, club_uid, stage=stage)
     if extras:
         return staged.finish()
     staged.close()
@@ -633,12 +644,16 @@ def read_current_groups(
     return groups
 
 
-def _read_save(career_save: Any, club_uid: int | None) -> _SaveRead:
+def _read_save(career_save: Any, club_uid: int | None, stage: StageFn | None = None) -> _SaveRead:
     """Everything the plan needs from an open save. The slower season extras come later."""
+    tell = stage or (lambda name, info: None)
+    tell("club", {})
     choice = resolve_club(career_save, club_uid)
     club_uid, club_name = choice.uid, choice.name
 
+    tell("players", {"club": club_name})
     everyone = list(career_save.players().where(club_uid=club_uid))
+    tell("groups", {"players": len(everyone)})
     # FM only lets first-team players mentor or be mentored, and not players out on loan.
     senior = first_team_id(
         [

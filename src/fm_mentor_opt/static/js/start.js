@@ -45,23 +45,115 @@ $("add-folder").onsubmit = async (e) => {
   }
 };
 
-async function load(label, request) {
-  $("pick-error").hidden = true;
-  $("loading-text").textContent = label;
-  show("loading");
+/* ---------------- opening a save, in stages ---------------- */
+const LOAD_STEPS = [
+  { key: "copy", now: "Copying your save", done: "Copied your save" },
+  { key: "club", now: "Finding your club", done: "Found your club" },
+  { key: "players", now: "Reading players and their personalities", done: "Read the players" },
+  { key: "groups", now: "Working out the best groups", done: "Worked out the groups" },
+];
+
+// What the loading screen shows for a progress report from the app (GET /api/progress).
+function loadingView(p) {
+  p = p || { stage: "copy" };
+  const at = p.stage === "waiting" ? -1 : Math.max(0, LOAD_STEPS.findIndex((s) => s.key === p.stage));
+  const steps = LOAD_STEPS.map((s, i) => {
+    const state = i < at ? "done" : i === at ? "now" : "todo";
+    let detail = "";
+    if (s.key === "copy") detail = p.size_mb != null ? `${fmt(p.size_mb, 0)} MB. Your save file is never changed.` : "Your save file is never changed.";
+    else if (s.key === "club") detail = p.club || "The club you manage in this save";
+    else if (s.key === "players") detail = state === "done" && p.players != null ? `${p.players} players at the club` : "First team and youth teams";
+    else detail = "Takes a second once the players are read";
+    return { key: s.key, state, title: state === "done" ? s.done : s.now, detail };
+  });
+  if (p.stage === "waiting") Object.assign(steps[0], { state: "now", title: "Waiting for the last save to finish reading", detail: "The app reads one save at a time." });
+  let left = "", fill = 0;
+  if (p.stage === "players" && p.estimate) {
+    const spent = p.stage_elapsed || 0, remaining = p.estimate - spent;
+    fill = Math.min(95, Math.round((spent / p.estimate) * 100));
+    if (remaining > 0) {
+      const n = remaining > 10 ? Math.ceil(remaining / 5) * 5 : Math.ceil(remaining);
+      left = `About ${n} second${n === 1 ? "" : "s"} left`;
+    } else left = "Taking a little longer than usual";
+  }
+  return { steps, left, fill };
+}
+
+function loadIntro(p) {
+  if (!p || !p.estimate) return "Long careers take up to a minute to read.";
+  const total = Math.max(5, Math.round((p.estimate * 1.25) / 5) * 5);
+  return `This save takes about ${total} seconds to read.`;
+}
+
+const STAGE_WORD = { done: "Done", now: "In progress", todo: "Next" };
+function renderLoading(p) {
+  const v = loadingView(p);
+  $("load-steps").innerHTML = v.steps.map((s) => `<li class="lstep ${s.state}"><span class="mark" aria-hidden="true">${s.state === "done" ? icon("check") : ""}</span>`
+    + `<span class="what"><b><span class="sr">${STAGE_WORD[s.state]}: </span>${esc(s.title)}</b><span class="sub">${esc(s.detail)}</span>`
+    + (s.key === "players" && s.state === "now" && v.left ? `<span class="stage-meter"><span class="bar" aria-hidden="true"><i style="width:${v.fill}%"></i></span><span>${esc(v.left)}</span></span>` : "")
+    + `</span></li>`).join("");
+  const now = v.steps.find((s) => s.state === "now");
+  if (now && $("load-status").textContent !== now.title) $("load-status").textContent = now.title;
+  if (p && p.stage) $("loading-text").textContent = loadIntro(p);
+}
+
+let loadSeq = 0, loadToken = null, progressTimer = null, cancelling = Promise.resolve();
+async function pollProgress(seq) {
+  if (seq !== loadSeq) return;
   try {
-    report = await request();
+    const p = await api("/api/progress");
+    if (seq !== loadSeq) return;
+    if (p.stage) renderLoading(p.load === loadToken ? p : { stage: "waiting" });
+  } catch { /* the next poll tries again */ }
+  if (seq === loadSeq) progressTimer = setTimeout(() => pollProgress(seq), 500);
+}
+
+// Open a save and show its plan. `request(token)` starts the read; the token lets Cancel stop it.
+// A read that was cancelled, or overtaken by another save, never replaces what's on screen.
+async function load(title, request) {
+  await cancelling;  // a Cancel just sent reaches the app first
+  const seq = ++loadSeq, token = `load-${Date.now().toString(36)}-${seq}`;
+  loadToken = token;
+  $("pick-error").hidden = true;
+  $("loading-title").textContent = title;
+  $("loading-text").textContent = loadIntro(null);
+  $("load-status").textContent = "";
+  renderLoading(null);
+  show("loading");
+  clearTimeout(progressTimer);
+  progressTimer = setTimeout(() => pollProgress(seq), 300);
+  try {
+    const r = await request(token);
+    if (seq !== loadSeq || r.cancelled) return;
+    report = r;
     resetMarket();
     closePanel();
     setView("plan");
     render(true);
     show("results");
   } catch (e) {
+    if (seq !== loadSeq) return;
     if (e.data && e.data.need_club) return askClub(e.data.path);
     show("picker");
     showError($("pick-error"), e);
+  } finally {
+    if (seq === loadSeq) {
+      clearTimeout(progressTimer);
+      loadToken = null;
+    }
   }
 }
+
+function cancelLoad() {
+  const token = loadToken;
+  loadSeq++;
+  loadToken = null;
+  clearTimeout(progressTimer);
+  if (token) cancelling = api("/api/cancel", { load: token }).catch(() => {});
+  show("picker");
+  listSaves();
+}
+$("load-cancel").onclick = cancelLoad;
 
 /* ---------------- which club? ---------------- */
 let clubSave = null, clubsRead = false, clubTimer, clubSeq = 0;
@@ -92,7 +184,7 @@ async function searchClubs() {
       </button>`).join("") : `<div class="empty">No club matching “${esc(q)}” in this save. Try part of the name.</div>`;
     $("club-results").querySelectorAll(".save").forEach((b) => b.addEventListener("click", () => {
       const c = res.clubs[b.dataset.i];
-      load(`Reading ${c.name}’s squad…`, () => api("/api/open", { path: clubSave, club: { uid: c.uid, name: c.name } }));
+      load(`Opening ${c.name}`, (token) => api("/api/open", { path: clubSave, club: { uid: c.uid, name: c.name }, load: token }));
     }));
   } catch (e) {
     if (seq !== clubSeq) return;
@@ -109,17 +201,17 @@ $("change-club").onclick = async () => {
   askClub(report.path);
 };
 
-const openSave = (s) => load(`Reading “${s.name}”. Long careers take a few seconds.`, () => api("/api/open", { path: s.path }));
+const openSave = (s) => load(`Opening ${s.name}`, (token) => api("/api/open", { path: s.path, load: token }));
 const openFile = (f) => {
   if (!f.name.toLowerCase().endsWith(".fm")) {
     showError($("pick-error"), new Error("That isn't an FM save. Save files end in .fm."));
     return;
   }
-  load(`Reading “${f.name.replace(/\.fm$/i, "")}”. Long careers take a few seconds.`,
-    () => api("/api/upload", f, { "X-Filename": encodeURIComponent(f.name).replace(/%20/g, " "), "Content-Type": "application/octet-stream" }));
+  load(`Opening ${f.name.replace(/\.fm$/i, "")}`,
+    (token) => api("/api/upload", f, { "X-Filename": encodeURIComponent(f.name).replace(/%20/g, " "), "X-Load": token, "Content-Type": "application/octet-stream" }));
 };
 
-$("demo").onclick = () => load("Loading the sample squad…", () => api("/api/demo", {}));
+$("demo").onclick = () => load("Opening the sample squad", (token) => api("/api/demo", { load: token }));
 $("change").onclick = () => { show("picker"); listSaves(); };
 
 let dragDepth = 0;

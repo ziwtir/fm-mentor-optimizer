@@ -77,10 +77,20 @@ class AppState:
         # from opening a save until its game time is read, and for each market search.
         self.heavy = threading.Lock()
         self.load_id = 0  # goes up with every save opened, so late results can be dropped
+        self.cancelled: set[str] = set()  # loads the page gave up on (its own tokens)
+        self.progress: dict[str, Any] | None = None  # the save being read right now, if any
         self.extras_pending = False  # game time still being read in the background
 
 
 STABLE_SECONDS = 4.0  # FM takes a moment to finish writing a save
+# Seconds per MB to read a save's players before the app has timed one on this PC (a 346 MB
+# FM27 save took 24 to 26 s); after each read it uses the last measured speed instead.
+DEFAULT_READ_RATE = 0.075
+MAX_LOAD_TOKEN = 64
+
+
+class LoadCancelled(Exception):
+    """The page cancelled this load: stop reading and drop what was read."""
 
 
 def save_status(state: AppState, now: float | None = None) -> dict[str, Any]:
@@ -282,11 +292,13 @@ def sweep_temp(max_age_hours: float = 12, now: float | None = None) -> int:
     return removed
 
 
-def start_copy_load(src: Path, club_uid: int | None = None) -> SaveLoad:
+def start_copy_load(src: Path, club_uid: int | None = None, stage=None) -> SaveLoad:
     """Like read_save_copy, but leaves the copy open for the season extras.
 
     The temporary copy is deleted when the SaveLoad finishes or is closed.
     """
+    if stage is not None:
+        stage("copy", {})
     tmp = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
 
     def cleanup() -> None:
@@ -298,7 +310,7 @@ def start_copy_load(src: Path, club_uid: int | None = None) -> SaveLoad:
     except BaseException:
         cleanup()
         raise
-    return start_load(copy, club_uid, cleanup=cleanup)  # cleans up itself if it fails
+    return start_load(copy, club_uid, cleanup=cleanup, stage=stage)  # cleans up if it fails
 
 
 def clubs_in_copy(src: Path) -> list[dict[str, Any]]:
@@ -353,6 +365,12 @@ def bug_report(message: str, exc: BaseException | None = None) -> str:
             where = "/".join(Path(frame.filename).parts[-2:])
             lines.append(f"  at {where}:{frame.lineno} in {frame.name}")
     return "\n".join(lines)
+
+
+def load_token(body: dict[str, Any]) -> str | None:
+    """The page's own name for this load, so it can cancel it."""
+    token = body.get("load")
+    return token if isinstance(token, str) and 0 < len(token) <= MAX_LOAD_TOKEN else None
 
 
 def settings_from(body: dict[str, Any]) -> dict[str, int]:
@@ -427,16 +445,56 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             demo: bool = False,
             path: Path | None = None,
             keep_baseline: bool = False,
+            token: str | None = None,
+            size_mb: float | None = None,
         ) -> None:
-            mtime = (
-                path.stat().st_mtime if path else None
-            )  # before reading, so we don't miss a save
+            """Read a save with `loader(stage)` and show its plan.
+
+            `stage(name, info)` reports progress for GET /api/progress and stops the read
+            (LoadCancelled) once the page has cancelled this load's token.
+            """
+            mtime = path.stat().st_mtime if path else None  # before reading: don't miss a save
+            if size_mb is None and path is not None:
+                size_mb = round(path.stat().st_size / 1_048_576, 1)
+            started = time.monotonic()
+            rate = state.settings.read_rate or DEFAULT_READ_RATE
+            mine = {
+                "load": token,
+                "stage": "waiting",
+                "started": started,
+                "stage_started": started,
+                "size_mb": size_mb,
+                "estimate": round(rate * size_mb, 1) if size_mb is not None else None,
+                "club": None,
+                "players": None,
+            }
+            with state.lock:
+                state.progress = mine
+            timing: dict[str, float] = {}
+
+            def cancelled() -> bool:
+                return token is not None and token in state.cancelled
+
+            def stage(name: str, info: dict[str, Any]) -> None:
+                now = time.monotonic()
+                with state.lock:
+                    if cancelled():
+                        raise LoadCancelled
+                    timing[name] = now
+                    if state.progress is mine:
+                        mine.update(stage=name, stage_started=now)
+                        mine.update({k: v for k, v in info.items() if k in ("club", "players")})
+
             state.heavy.acquire()  # one save in memory at a time: wait for any read still going
             staged: SaveLoad | None = None
             handed_over = False  # True once the extras thread owns the lock and the save
             try:
                 try:
-                    result = loader()
+                    if cancelled():
+                        raise LoadCancelled
+                    result = loader(stage)
+                except LoadCancelled:
+                    return self._json({"cancelled": True})  # not an error: the page asked for it
                 except NoManagedClub as exc:
                     if path is None:  # an uploaded copy: we can't search it again later
                         return self._error(f"{exc} Pick the save from the list instead.")
@@ -457,6 +515,10 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 staged = result if isinstance(result, SaveLoad) else None
                 squad = staged.squad if staged is not None else result
                 with state.lock:
+                    if cancelled():  # cancelled after the last stage: drop it all the same
+                        return self._json(
+                            {"cancelled": True}
+                        )  # not an error: the page asked for it
                     state.load_id += 1
                     load_id = state.load_id
                     state.extras_pending = staged is not None
@@ -481,12 +543,41 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         target=finish_extras, args=(state, staged, load_id), daemon=True
                     ).start()
                     handed_over = True
+                if size_mb and size_mb >= 1 and "players" in timing and "groups" in timing:
+                    try:  # how fast this PC reads players, for the next estimate
+                        state.settings.set_read_rate(
+                            (timing["groups"] - timing["players"]) / size_mb
+                        )
+                    except (OSError, ValueError):
+                        pass
             finally:
+                with state.lock:
+                    if state.progress is mine:
+                        state.progress = None
                 if not handed_over:
                     if staged is not None:
                         staged.close()
                     state.heavy.release()
             self._analysis(settings)
+
+        def _progress(self) -> None:
+            with state.lock:
+                p = state.progress
+                if p is None:
+                    return self._json({"stage": None})
+                now = time.monotonic()
+                self._json(
+                    {
+                        "load": p["load"],
+                        "stage": p["stage"],
+                        "elapsed": round(now - p["started"], 1),
+                        "stage_elapsed": round(now - p["stage_started"], 1),
+                        "size_mb": p["size_mb"],
+                        "estimate": p["estimate"],
+                        "club": p["club"],
+                        "players": p["players"],
+                    }
+                )
 
         # ------------------------------------------------------------ routes
         def _stranger(self) -> bool:
@@ -509,6 +600,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._json(save_status(state))
             if self.path == "/api/saves":
                 return self._saves()
+            if self.path == "/api/progress":  # how far the save being opened has got
+                return self._progress()
             if self.path == "/api/extras":  # is game time still being read?
                 with state.lock:
                     return self._json({"pending": state.extras_pending, "load_id": state.load_id})
@@ -565,7 +658,11 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 else:
                     uid = state.settings.club_for(path)
                 return self._load(
-                    lambda: start_copy_load(path, uid), path.name, settings, path=path
+                    lambda stage: start_copy_load(path, uid, stage),
+                    path.name,
+                    settings,
+                    path=path,
+                    token=load_token(body),
                 )
             if self.path == "/api/theme":
                 theme = body.get("theme")
@@ -576,6 +673,17 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 except OSError as exc:
                     return self._error("Couldn't save the theme.", 500, exc)
                 return self._json({"theme": theme})
+            if self.path == "/api/cancel":
+                token = body.get("load")
+                if not isinstance(token, str) or not 0 < len(token) <= MAX_LOAD_TOKEN:
+                    return self._error("Nothing to cancel.")
+                with state.lock:
+                    if len(state.cancelled) > 1000:  # a long session: forget the oldest ones
+                        state.cancelled.clear()
+                    state.cancelled.add(token)
+                    if state.progress is not None and state.progress["load"] == token:
+                        state.progress = None
+                return self._json({"cancelled": token})
             if self.path == "/api/tick":
                 return self._tick(body)
             if self.path == "/api/forget-club":
@@ -594,7 +702,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return self._error("The save file has been moved or deleted.")
                 uid = state.settings.club_for(path)
                 return self._load(
-                    lambda: start_copy_load(path, uid),
+                    lambda stage: start_copy_load(path, uid, stage),
                     source,
                     settings,
                     path=path,
@@ -602,7 +710,13 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 )
             if self.path == "/api/demo":
                 demo = Path(str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json")))
-                return self._load(lambda: load_json(demo), "Sample squad", settings, demo=True)
+                return self._load(
+                    lambda stage: load_json(demo),
+                    "Sample squad",
+                    settings,
+                    demo=True,
+                    token=load_token(body),
+                )
             if self.path == "/api/market":
                 return self._market(body, settings)
             if self.path == "/api/analyze":
@@ -728,7 +842,13 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                             break
                         f.write(chunk)
                         remaining -= len(chunk)
-                self._load(lambda: load_save(dest), name, {})
+                self._load(
+                    lambda stage: load_save(dest, stage=stage),
+                    name,
+                    {},
+                    token=self.headers.get("X-Load") or None,
+                    size_mb=round(length / 1_048_576, 1),
+                )
 
     return Handler
 
