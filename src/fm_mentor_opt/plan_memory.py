@@ -1,0 +1,66 @@
+"""The last plan for each save, kept between visits so the app sticks to it.
+
+One small JSON file per save file, in a `plans` folder inside the club's history folder (so the
+history list, which only reads the club folder itself, never sees it). Stored on this PC only.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from pathlib import Path
+
+from pydantic import BaseModel, ValidationError
+
+from .audit import AuditReport
+from .history import club_key
+
+
+class RememberedMember(BaseModel):
+    uid: int
+    name: str
+    role: str  # "mentor" or "mentee", as the plan had him
+
+
+class RememberedPlan(BaseModel):
+    source: str
+    game_date: date | None
+    saved_at: datetime
+    groups: list[list[RememberedMember]]
+    set_up: int  # groups already set up in FM at the time
+
+
+class PlanMemory:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def path(self, club_name: str, source: str) -> Path:
+        return self.root / club_key(club_name) / "plans" / f"{club_key(source)}.json"
+
+    def load(self, club_name: str, source: str) -> RememberedPlan | None:
+        """The remembered plan, or None when there isn't one we can read."""
+        try:
+            text = self.path(club_name, source).read_text(encoding="utf-8")
+            return RememberedPlan.model_validate_json(text)
+        except (OSError, ValidationError, ValueError):
+            return None  # first visit, or a damaged or older file: plan from scratch
+
+    def save(self, club_name: str, plan: RememberedPlan) -> None:
+        path = self.path(club_name, plan.source)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(plan.model_dump_json(), encoding="utf-8")
+
+
+def plan_changes(remembered: RememberedPlan, report: AuditReport) -> list[str]:
+    """What changed for the remembered plan's players since the last visit, one line each."""
+    lookup = report.by_uid()
+    lines = []
+    for group in remembered.groups:
+        for m in group:
+            now = lookup.get(m.uid)
+            if now is None:
+                lines.append(f"{m.name} has left the squad.")
+            elif now.role == "flagged":
+                lines.append(f"{m.name} should now be kept out of mentoring.")
+            elif m.role in ("mentee", "mentor") and now.role != m.role:
+                lines.append(f"{m.name} is no longer a {m.role}.")
+    return lines

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from datetime import date, datetime
 from typing import Any
 
 from . import __version__
@@ -10,6 +11,7 @@ from .arrange import arrange, fm_group_name
 from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
 from .market import MarketResult
 from .models import Player, Squad
+from .plan_memory import RememberedMember, RememberedPlan, plan_changes
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
 from .traits import PROTECTED, risk_text, trait_risks
@@ -138,11 +140,13 @@ def build_report(
     max_mentee_age: int = 21,
     min_mentor_age: int = 24,
     max_group_size: int = 3,
+    remembered: RememberedPlan | None = None,
 ) -> dict[str, Any]:
     cfg = AuditConfig(max_mentee_age=max_mentee_age, min_mentor_age=min_mentor_age)
     report = audit_squad(squad, cfg)
     current_uids = [g.member_uids for g in squad.mentoring_groups]
-    plan = solve(report, max_group_size=max_group_size, current=current_uids)
+    last = [[m.uid for m in g] for g in remembered.groups] if remembered else None
+    plan = solve(report, max_group_size=max_group_size, current=current_uids, remembered=last)
     # FM's order and names, so a reload doesn't renumber groups (prospects index this order).
     arranged = arrange(plan.groups, squad.mentoring_groups)
     plan = replace(plan, groups=arranged.groups)
@@ -230,6 +234,14 @@ def build_report(
         },
         "left_out": squad.left_out,
         "trait_warnings": warnings,
+        "memory": None
+        if remembered is None
+        else {
+            "game_date": remembered.game_date.isoformat() if remembered.game_date else None,
+            "set_up": remembered.set_up,
+            "total": len(remembered.groups),
+            "changes": plan_changes(remembered, report),
+        },
         "counts": {
             "players": len(report.players),
             "mentors": len(report.with_role("mentor")),
@@ -291,6 +303,20 @@ def about(squad: Squad | None = None) -> dict[str, Any]:
         "fmsave": reader,
         "fm_build": squad.fm_build if squad else None,
     }
+
+
+def remember(r: dict[str, Any], source: str, game_date: date | None) -> RememberedPlan:
+    """The plan just shown, to keep for the next visit."""
+    return RememberedPlan(
+        source=source,
+        game_date=game_date,
+        saved_at=datetime.now().replace(microsecond=0),
+        groups=[
+            [RememberedMember(uid=m["uid"], name=m["name"], role=m["role"]) for m in g["members"]]
+            for g in r["groups"]
+        ],
+        set_up=sum(1 for g in r["groups"] if g.get("already")),
+    )
 
 
 def plan_text(r: dict[str, Any]) -> str:

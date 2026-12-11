@@ -39,8 +39,9 @@ from .desktop import Lifecycle, app_data_dir
 from .history import CheckIn, History, earlier_than, sort_key
 from .market import MAX_AGE, search_market, worth_considering
 from .models import Market, Squad
+from .plan_memory import PlanMemory, RememberedPlan
 from .progress import compare
-from .report import about, build_report, market_json, plan_text
+from .report import about, build_report, market_json, plan_text, remember
 from .settings import Settings, folder_from_input
 
 MAX_UPLOAD = 4 * 1024**3
@@ -55,6 +56,13 @@ class AppState:
         self.source: str | None = None
         self.lifecycle = Lifecycle()
         self.history = history
+        # each save's last plan, beside its history (a throwaway folder when there's no history)
+        self.memory = PlanMemory(
+            history.root
+            if history is not None
+            else Path(tempfile.gettempdir()) / "fm-mentor-unused"
+        )
+        self.remembered: RememberedPlan | None = None  # read once per save opened
         self.current: CheckIn | None = None
         self.checkins: list[CheckIn] = []  # for the open club, oldest first
         self.baseline_id: str | None = None
@@ -301,7 +309,14 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 squad = state.squad
                 if squad is None:
                     return self._error("Open a save first.", HTTPStatus.CONFLICT)
-                report = build_report(squad, **(settings or {}))
+                report = build_report(squad, **(settings or {}), remembered=state.remembered)
+                if not state.demo and state.source:
+                    try:  # keep this plan for the next visit; the last visit stays on show
+                        state.memory.save(
+                            squad.club_name, remember(report, state.source, squad.game_date)
+                        )
+                    except OSError:
+                        pass  # can't write the app's folder: the plan still shows
                 report["source"] = state.source
                 report["reloadable"] = state.source_path is not None
                 report["club_picked"] = bool(
@@ -360,6 +375,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     state.squad, state.source, state.baseline_id = squad, source, baseline
                     state.source_path, state.loaded_mtime = path, mtime
                     state.demo, state.market = demo, None
+                    state.remembered = None if demo else state.memory.load(squad.club_name, source)
                     if demo:
                         state.checkins = demo_checkins(squad)
                         state.current = state.checkins[-1]

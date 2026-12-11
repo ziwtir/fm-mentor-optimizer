@@ -405,6 +405,8 @@ footer p { margin: 4px 0; max-width: 100ch; }
               <section class="card" id="todo-block">
                 <h2>To do in FM</h2>
                 <p class="sub" id="todo-sub">Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.</p>
+                <p class="sub" id="todo-memory" hidden></p>
+                <ul class="slips" id="todo-changes" hidden></ul>
                 <ol class="todo" id="todo"></ol>
                 <div id="slips" hidden>
                   <h3 class="slips-head">Heads up</h3>
@@ -892,6 +894,12 @@ function renderTodo(r) {
   $("todo-sub").textContent = r.groups_read === false
     ? "Your current groups couldn't be read from this save, so these steps can't tick themselves off. Set the groups up as listed."
     : "Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.";
+  const mem = r.memory;
+  $("todo-memory").hidden = !mem;
+  if (mem) $("todo-memory").textContent = `Last visit${mem.game_date ? ` (${dateText(mem.game_date)})` : ""}: ${mem.set_up} of ${mem.total} group${mem.total === 1 ? "" : "s"} set up.`;
+  const changes = mem ? mem.changes : [];
+  $("todo-changes").hidden = !changes.length;
+  $("todo-changes").innerHTML = changes.map((c) => `<li>${esc(c)}</li>`).join("");
   const slips = r.trait_warnings || [];
   $("slips").hidden = !slips.length;
   $("slip-list").innerHTML = slips.map((w) => `<li>${esc(w.text)}</li>`).join("");

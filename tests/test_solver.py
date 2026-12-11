@@ -4,7 +4,7 @@ import random
 import pytest
 from conftest import make_player
 
-from fm_mentor_opt.audit import audit_squad
+from fm_mentor_opt.audit import AuditConfig, audit_squad
 from fm_mentor_opt.models import MentoringGroup, Squad
 from fm_mentor_opt.report import build_report
 from fm_mentor_opt.solver import group_value, keep_value, score_existing, solve
@@ -288,3 +288,54 @@ def _varied_squad(seed: int) -> Squad:
 def test_no_plan_ever_breaks_the_rule(seed):
     plan = solve(audit_squad(_varied_squad(seed)))
     assert all(blocked_count(g) == 0 for g in plan.groups)
+
+
+def _mentor(uid: int, quality: int):
+    return make_player(uid, 28, quality, leadership=20, years_at_club=8.0)
+
+
+def _twin_squad() -> Squad:
+    return Squad(
+        club_name="X",
+        players=[_mentor(1, 16), _mentor(2, 16)]
+        + [make_player(u, 17, 10) for u in range(100, 104)],
+    )
+
+
+def _star_squad() -> Squad:
+    return Squad(
+        club_name="X",
+        players=[
+            _mentor(1, 19),
+            _mentor(2, 13),
+            make_player(100, 17, 10),
+            make_player(101, 17, 10),
+        ],
+    )
+
+
+def _aged_squad() -> Squad:
+    return Squad(
+        club_name="X",
+        players=[_mentor(1, 16), make_player(100, 21, 10)]
+        + [make_player(u, 17, 10) for u in (101, 102)],
+    )
+
+
+def test_a_remembered_plan_wins_a_close_call():
+    report = audit_squad(_twin_squad())
+    fresh = [sorted(g) for g in uids(solve(report))]
+    a, b = fresh  # e.g. [1, 100, 101], [2, 102, 103]
+    other = [[a[0], a[1], b[1]], [b[0], a[2], b[2]]]  # swap one youngster between them
+    kept = solve(report, remembered=other)
+    assert {frozenset(g) for g in uids(kept)} == {frozenset(g) for g in other}
+
+
+def test_a_remembered_plan_gives_way_to_a_clearly_better_one():
+    plan = solve(audit_squad(_star_squad()), remembered=[[2, 100, 101]])
+    assert any(1 in g for g in uids(plan))
+
+
+def test_a_remembered_player_who_is_now_too_old_is_not_placed():
+    report = audit_squad(_aged_squad(), AuditConfig(max_mentee_age=20))
+    assert all(100 not in g for g in uids(solve(report, remembered=[[1, 100, 101]])))

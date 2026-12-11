@@ -122,8 +122,10 @@ def solve(
     min_group_size: int = 3,
     current: list[list[int]] | None = None,
     keep_bonus: float = KEEP_BONUS,
+    remembered: list[list[int]] | None = None,
 ) -> Plan:
-    """Best plan. With `current` (the save's groups), prefer keeping what's already set up."""
+    """Best plan. With `current` (the save's groups), prefer keeping what's already set up;
+    with `remembered` (the plan from the last visit), prefer keeping to that too."""
     mentors = sorted(report.with_role("mentor"), key=lambda a: (-a.quality * a.influence, a.uid))
     mentees = sorted(
         (a for a in report.with_role("mentee") if a.mentee_priority > 0),
@@ -133,7 +135,7 @@ def solve(
     if not mentors or not mentees or len(mentors) + len(mentees) < min_group_size:
         return empty
 
-    kept = keep_value(report, current, keep_bonus)
+    kept = keep_value(report, [*(current or []), *(remembered or [])], keep_bonus)
 
     def gv(g: list[PlayerAudit]) -> float:
         return kept(g) - BLOCK_PENALTY * blocked_count(g)
@@ -143,10 +145,11 @@ def solve(
         _build([[m] for m in mentors[:k]], mentors, mentees, gv, *limits)
         for k in range(1, min(len(mentors), len(mentees)) + 1)
     ]
-    if current:
-        candidates.append(
-            _build(_seed_from(report, current, limits), mentors, mentees, gv, *limits)
-        )
+    for start in (current, remembered):
+        if start:
+            candidates.append(
+                _build(_seed_from(report, start, limits), mentors, mentees, gv, *limits)
+            )
     if max_group_size == min_group_size == 3:
         seeds = _best_threes(mentors, mentees, gv, max_mentors_per_group)
         candidates.append(_build(seeds, mentors, mentees, gv, *limits))

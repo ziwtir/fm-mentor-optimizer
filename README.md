@@ -80,6 +80,8 @@ Only first-team players go into groups: youth and reserve teams and players out 
 
 and keeps the best plan. Results are deterministic.
 
+**The plan sticks.** The app remembers each save's last plan and keeps to it on the next visit unless something clearly better comes along, the same way it keeps groups already set up in FM. The To do card says how many groups were set up last time, and names anyone from that plan who has left, been flagged or aged out. The plan is kept beside the check-ins, in a `plans` folder for each club.
+
 **Traits that may slip.** On a single trait, a group's level is worked out the same way as its personality level. A youngster whose Professionalism, Determination or Ambition is 2 or more above his group's level gets a warning, because that trait may slip ("Theo Marin's Ambition (18) is well above his group's (15), so it may slip."). The solver never places a youngster where his Professionalism or Determination would be: those two matter most, so it would rather move him or leave him out.
 
 ## Assumptions and limitations

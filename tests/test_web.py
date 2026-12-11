@@ -4,8 +4,10 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from datetime import date
 
 import pytest
+from test_load_save import fake_player
 
 from fm_mentor_opt.adapter import build_notes, find_saves
 from fm_mentor_opt.web import create_server
@@ -98,3 +100,45 @@ def test_notes_explain_unverified_builds():
     assert "27.1.1+2511875" in notes[0]
     assert "Somebody" in notes[1]
     assert build_notes([], []) == []
+
+
+@pytest.fixture
+def app(tmp_path, fake_fmsave):
+    born = date(2000, 1, 1)
+    fake_fmsave(
+        [
+            fake_player(1, "Vet", 31, born, "mc", personality=14),  # 15 flags his Controversy
+            fake_player(2, "Kid", 17, date(2010, 3, 1), "stc", personality=9),
+            fake_player(4, "Kid 2", 18, date(2009, 3, 1), "mc", personality=9),
+        ]
+    )
+    save = tmp_path / "saves" / "career.fm"
+    save.parent.mkdir()
+    save.write_bytes(b"fm")
+    server, state = create_server(0, history_dir=tmp_path / "data" / "history")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", save, state
+    server.shutdown()
+    server.server_close()
+
+
+def test_the_last_visit_is_remembered(app):
+    base, save, state = app
+    first = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    assert first["groups"] and first["memory"] is None
+    second = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    assert second["memory"] == {
+        "game_date": second["memory"]["game_date"],
+        "set_up": 0,
+        "total": len(first["groups"]),
+        "changes": [],
+    }
+    assert state.memory.path("Test United", state.source).exists()
+
+
+def test_a_settings_change_keeps_the_last_visit(app):
+    base, save, _ = app
+    call(base + "/api/open", {"path": str(save)})
+    opened = json.loads(call(base + "/api/open", {"path": str(save)})[1])
+    changed = json.loads(call(base + "/api/analyze", {"max_mentee_age": 20})[1])
+    assert changed["memory"] == opened["memory"]
