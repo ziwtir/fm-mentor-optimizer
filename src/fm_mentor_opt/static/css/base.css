@@ -512,4 +512,21 @@ body:is([data-view="home"], [data-view="loans"], [data-view="promises"], [data-v
   .sheet.promises th, .sheet.promises td { display: block; padding: 0; border: 0; }
   .sheet.promises .nl { display: inline; }
 }
+/* home */
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.home-alerts { display: grid; gap: 12px; }
+.alert { background: var(--panel); border-radius: 10px; padding: 16px 18px; }
+.alert .card-title { margin: 2px 0 6px; }
+.alert p { margin: 0 0 10px; color: var(--soft); max-width: 70ch; }
+.alert .level { margin: 0; }
+.alert.act .level { color: var(--bad); }
+.alert.soon .level { color: var(--warn); }
+.alert.info .level { color: var(--accent-text); }
+.home-side { display: grid; gap: 12px; }
+.glance .gstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.glance .gstats b { display: block; font-size: var(--fs-section); font-weight: 700; }
+.glance .gstats span { color: var(--muted); font-size: var(--fs-note); }
+.changed ul { margin: 6px 0 0; padding-left: 18px; }
+.changed li { margin: 4px 0; }
+@media (max-width: 900px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
 

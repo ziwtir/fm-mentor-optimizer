@@ -10,6 +10,7 @@ from typing import Any
 from . import __version__
 from .arrange import arrange, fm_group_name
 from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
+from .home import home_section
 from .market import MarketResult
 from .models import Player, Squad
 from .plan_memory import (
@@ -178,7 +179,9 @@ def build_report(
     min_mentor_age: int = 24,
     max_group_size: int = 3,
     remembered: RememberedPlan | None = None,
+    previous: Squad | None = None,
 ) -> dict[str, Any]:
+    """The plan and everything the screens show. `previous` is the last check-in's squad."""
     cfg = AuditConfig(max_mentee_age=max_mentee_age, min_mentor_age=min_mentor_age)
     report = audit_squad(squad, cfg)
     current_uids = [g.member_uids for g in squad.mentoring_groups]
@@ -269,7 +272,7 @@ def build_report(
 
     promise_names = {p.uid: p.name for p in [*squad.players, *squad.prospects]}
     promise_names |= {x.uid: x.name for x in squad.loans if x.uid not in promise_names}
-    return {
+    out = {
         "club": squad.club_name,
         "notes": squad.notes,
         "settings": {
@@ -342,6 +345,8 @@ def build_report(
         },
         "about": about(squad),
     }
+    out["home"] = home_section(out, remembered, previous, cfg)
+    return out
 
 
 def about(squad: Squad | None = None) -> dict[str, Any]:

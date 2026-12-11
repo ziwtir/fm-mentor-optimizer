@@ -460,7 +460,11 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 squad = state.squad
                 if squad is None:
                     return self._error("Open a save first.", HTTPStatus.CONFLICT)
-                report = build_report(squad, **(settings or {}), remembered=state.remembered)
+                earlier = earlier_than(state.checkins, state.current) if state.current else []
+                previous = earlier[-1].squad if earlier else None  # for Home's "changed since"
+                report = build_report(
+                    squad, **(settings or {}), remembered=state.remembered, previous=previous
+                )
                 report["ticked"] = sorted(state.ticked)
                 if state.source:
                     state.last_plan = remember(report, state.source, squad.game_date, state.ticked)
