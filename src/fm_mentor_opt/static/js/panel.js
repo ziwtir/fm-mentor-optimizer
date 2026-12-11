@@ -100,7 +100,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("pane
 // One listener for every player name and map dot, wherever they are drawn.
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-uid]");
-  if (el && ["pl", "prow", "mapdot"].some((c) => el.classList.contains(c))) openPlayer(Number(el.dataset.uid));
+  if (el && ["pl", "prow", "srow", "mapdot"].some((c) => el.classList.contains(c))) openPlayer(Number(el.dataset.uid));
 });
 document.addEventListener("keydown", (e) => {
   const el = e.target.closest && e.target.closest(".mapdot");

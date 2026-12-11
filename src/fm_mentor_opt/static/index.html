@@ -233,8 +233,17 @@
         <!-- whole squad -->
         <div id="squad-view" role="tabpanel" aria-labelledby="tab-squad" hidden>
           <h2 class="view-title" id="squad-title">Whole squad</h2>
-          <p class="plain" style="margin:4px 0 14px">Click a column to sort, or a name for the player’s details.</p>
-          <div class="sheet-wrap"><table class="sheet" id="squad"></table></div>
+          <p class="plain">Click a column to sort, or a row for the player’s details.</p>
+          <div class="squad-tools">
+            <div class="chips" id="squad-chips" role="group" aria-label="Show"></div>
+            <div class="find">
+              <label for="squad-find">Find a player</label>
+              <input id="squad-find" type="search" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div class="sheet-wrap" id="squad-wrap"><table class="sheet squad-sheet" id="squad"></table></div>
+          <div class="empty" id="squad-empty" hidden></div>
+          <p class="fineprint">Personality is 1–20, like FM attributes. Say is how much a player’s habits rub off, 0–100. Games, minutes and rating are for the first team this season.</p>
         </div>
       </section>
     </main>

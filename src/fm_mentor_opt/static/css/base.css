@@ -361,6 +361,20 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 .map-name { font-weight: 600; }
 .map-name.bad-name { fill: var(--bad); }
 
+/* whole squad */
+.squad-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin: 14px 0 12px; }
+.squad-tools .chips { margin: 0; }
+.chip .count { color: var(--muted); font-weight: 400; margin-left: 2px; }
+.chip[aria-pressed="true"] .count { color: inherit; }
+.find { display: grid; gap: 4px; flex: 0 1 280px; }
+.find label { font-size: var(--fs-note); color: var(--muted); }
+.find input { min-height: 44px; background: var(--bg); border: 1px solid var(--control-border); border-radius: 6px; padding: 8px 12px; color: var(--text); }
+.squad-sheet .srow { cursor: pointer; }
+.squad-sheet .pq { min-width: 96px; }
+.squad-sheet .chev { width: 18px; color: var(--muted); }
+.squad-sheet td .mutedtxt { font-size: var(--fs-note); }
+#squad-empty { margin-top: 4px; }
+
 /* squad map: pick a group */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .chip { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--panel); color: var(--text); cursor: pointer; }
