@@ -66,6 +66,7 @@
   --rail-accent-ink: #061A18;
   --focus: rgba(79, 209, 193, 0.45);
   --overlay: rgba(16, 19, 21, 0.92);
+  --shadow: rgba(0, 0, 0, 0.45);
   --body: "Figtree", "Segoe UI", sans-serif;
   --display: "Figtree", "Segoe UI", sans-serif;
 }
@@ -110,6 +111,7 @@
   --rail-accent-ink: #17282A;
   --focus: rgba(240, 188, 82, 0.45);
   --overlay: rgba(11, 38, 41, 0.92);
+  --shadow: rgba(0, 0, 0, 0.45);
   --body: "Bricolage Grotesque", "Segoe UI", sans-serif;
   --display: "Bricolage Grotesque", "Segoe UI", sans-serif;
 }
@@ -149,11 +151,12 @@
   --mentor-dot: #142019;
   --rail-text: #FFFFFF;
   --rail-muted: #B5CDBE;
-  --rail-line: #24573C;
+  --rail-line: #0C2E1D;
   --rail-accent: #F2D04B;
   --rail-accent-ink: #142019;
   --focus: rgba(20, 67, 43, 0.40);
   --overlay: rgba(244, 245, 239, 0.94);
+  --shadow: rgba(20, 32, 25, 0.18);
   --body: "Rubik", "Segoe UI", sans-serif;
   --display: "Rubik", "Segoe UI", sans-serif;
 }

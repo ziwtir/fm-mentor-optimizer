@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+STATIC = Path(str(resources.files("fm_mentor_opt").joinpath("static")))
 PAGE = resources.files("fm_mentor_opt").joinpath("static/index.html").read_text("utf-8")
 SCRIPT = PAGE[PAGE.index("<script>") + len("<script>") : PAGE.rindex("</script>")]
 IDS = set(re.findall(r'\bid="([^"]+)"', PAGE))
@@ -84,3 +85,26 @@ def test_the_page_shows_trait_warnings():
 
 def test_the_summary_explains_youngsters_kept_out_by_the_rule():
     assert "held_out" in SCRIPT
+
+
+COLOUR = re.compile(r"#[0-9a-fA-F]{3}\b|#[0-9a-fA-F]{6}\b|rgba?\(")
+
+
+def test_only_the_theme_file_has_colours():
+    names = ["index.html", "css/base.css", *[f"js/{p.name}" for p in (STATIC / "js").glob("*.js")]]
+    for name in names:
+        text = (STATIC / name).read_text("utf-8")
+        assert not COLOUR.findall(text), name
+
+
+def test_the_page_links_its_styles():
+    assert '<link rel="stylesheet" href="css/tokens.css">' in PAGE
+    assert '<link rel="stylesheet" href="css/base.css">' in PAGE
+    assert "<style>" not in PAGE
+
+
+def test_every_linked_file_exists():
+    linked = re.findall(r'(?:href|src)="((?:css|js)/[^"]+)"', PAGE)
+    assert linked
+    for name in linked:
+        assert (STATIC / name).is_file(), name

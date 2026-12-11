@@ -34,6 +34,9 @@ TEXT_PAIRS = [
     ("rail-text", "rail"),
     ("rail-muted", "rail"),
     ("rail-accent-ink", "rail-accent"),
+    ("rail-text", "rail-line"),
+    ("rail-muted", "rail-line"),
+    ("warn", "warn-bg"),
 ]
 GRAPHIC_PAIRS = [
     ("accent", "panel"),
