@@ -479,7 +479,19 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 .list-row .pq { align-self: start; }
 .tab-count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--rail-accent); color: var(--rail-accent-ink); font-size: var(--fs-note); font-weight: 700; text-align: center; }
 @media (max-width: 900px) { .tab-count { position: absolute; margin: 0; transform: translate(14px, -10px); } .tablist .tab { position: relative; } }
-body[data-view="home"] #tiles, body[data-view="loans"] #tiles, body[data-view="promises"] #tiles { display: none; }
+/* the plan's header and tiles belong to the plan: the other screens have their own title */
+body:is([data-view="home"], [data-view="loans"], [data-view="promises"], [data-view="player"]) :is(#tiles, .masthead) { display: none; }
 .view-head { margin: 8px 0 18px; }
 .view-head .sub { margin: 4px 0 0; color: var(--soft); max-width: 70ch; }
+/* loan watch */
+.ltiles { margin-bottom: 18px; }
+.sheet.loans { min-width: 640px; }
+.sheet.loans .lname { font-weight: 600; text-align: left; }
+.mins { display: flex; align-items: center; gap: 10px; }
+.mbar { flex: 1 1 120px; min-width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.mbar i { display: block; height: 100%; background: var(--soft); }
+.lrow.barely .mbar i { background: var(--warn); }
+.lrow.regular .mbar i { background: var(--accent-text); }
+.mins .num { min-width: 46px; text-align: right; }
+.linkbtn.more { display: inline-block; padding: 12px 0; margin-top: 4px; }
 

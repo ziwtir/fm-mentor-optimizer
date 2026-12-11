@@ -73,6 +73,7 @@ function render(animate) {
   $("reload").hidden = !r.reloadable;
 
   renderTiles(r);
+  renderLoans(r);
   renderPlan(r);
   renderKeepout(r);
   renderProspects(r);
