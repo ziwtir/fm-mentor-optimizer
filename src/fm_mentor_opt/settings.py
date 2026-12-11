@@ -1,10 +1,16 @@
-"""Small user settings kept between runs: extra save folders, and clubs picked by hand."""
+"""Small user settings kept between runs: extra save folders, clubs picked by hand, the theme."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any
+
+# The looks the user can pick, in the order the picker lists them, and each one's page colour
+# (the window paints it before the page loads, so opening the app doesn't flash another theme).
+THEMES: dict[str, str] = {"graphite": "Graphite", "kit": "Home kit", "pitch": "Pitch by day"}
+THEME_BACKGROUNDS: dict[str, str] = {"graphite": "#101315", "kit": "#0B2629", "pitch": "#F4F5EF"}
+DEFAULT_THEME = "graphite"
 
 
 class Settings:
@@ -52,6 +58,18 @@ class Settings:
         clubs = dict(self.data.get("clubs") or {})
         clubs.pop(self._club_key(save), None)
         self.data["clubs"] = clubs
+        self._save()
+
+    @property
+    def theme(self) -> str:
+        """The picked theme, or Graphite if none was picked or the file names one we don't know."""
+        key = self.data.get("theme")
+        return key if isinstance(key, str) and key in THEMES else DEFAULT_THEME
+
+    def set_theme(self, key: str) -> None:
+        if not isinstance(key, str) or key not in THEMES:
+            raise ValueError(f"Unknown theme: {key!r}")
+        self.data["theme"] = key
         self._save()
 
     def _save(self) -> None:

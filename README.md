@@ -24,6 +24,8 @@
 
 ![Sign a mentor for the sample squad](docs/market.png)
 
+**Three looks.** Pick **Graphite** (dark, the default), **Home kit** (dark teal and mustard) or **Pitch by day** (light) from **Theme** at the bottom of the page. It changes at once and the app remembers it.
+
 **Using a lower-league or custom database, or a created club?** If the app can't tell which club is yours, it asks you to pick it from a search box and remembers it for that save. Some saves, online ones especially, name two different clubs as yours (the save reader then stops with "the first human manager's contract names club uid ..."). The app uses the only one of those clubs with a squad, and asks you when both have one. **Not your club?** next to the club name lets you correct it. In those saves the save reader can't read your current mentoring groups either, so the plan works out the best groups from scratch and the To do list can't tick off groups you've already set up.
 
 **See if it's working.** Every time you open a save, the app quietly notes each first-team player's personality. Keep the app open while you play: whenever FM saves your career, the app reloads it by itself (there's also a **Reload save** button). A few in-game months later, the **Progress** tab shows who improved, group by group, next to the youngsters who weren't mentored, so you can tell whether mentoring made the difference.
@@ -108,7 +110,7 @@ src/fm_mentor_opt/
   progress.py  compares two check-ins, mentored youngsters vs the rest
   web.py       local server + JSON API (standard library only)
   desktop.py   native app window, fallbacks, single instance, quit on close
-  settings.py  remembered extra save folders
+  settings.py  remembered extra save folders, clubs picked by hand, and the theme
   static/      the app's page, no build step: index.html, css/ (tokens.css holds the three
                themes' colours and fonts, base.css the styles), js/ (one file per screen,
                loaded in order), fonts/ (with their licences)

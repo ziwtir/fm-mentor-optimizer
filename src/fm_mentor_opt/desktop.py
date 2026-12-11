@@ -22,6 +22,8 @@ import webbrowser
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from .settings import THEME_BACKGROUNDS, Settings
+
 APP_DIR_NAME = "FM-Mentor-Optimizer"
 
 
@@ -127,6 +129,11 @@ def already_running(port: int) -> bool:
         return False
 
 
+def window_background() -> str:
+    """The saved theme's page colour, read from the settings file the server uses."""
+    return THEME_BACKGROUNDS[Settings(app_data_dir() / "settings.json").theme]
+
+
 def native_window(url: str) -> bool:
     """Show the app in a real native window (WebView2 inside a normal Windows window).
 
@@ -143,7 +150,7 @@ def native_window(url: str) -> bool:
         width=1320,
         height=900,
         min_size=(960, 640),
-        background_color="#EEF1EC",
+        background_color=window_background(),
     )
     webview.start()
     return True

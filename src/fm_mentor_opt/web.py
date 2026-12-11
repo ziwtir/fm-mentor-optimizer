@@ -42,7 +42,7 @@ from .models import Market, Squad
 from .plan_memory import PlanMemory, RememberedPlan
 from .progress import compare
 from .report import about, build_report, market_json, plan_text, remember
-from .settings import Settings, folder_from_input
+from .settings import THEMES, Settings, folder_from_input
 
 MAX_UPLOAD = 4 * 1024**3
 LIMITS = {"max_mentee_age": (15, 25), "min_mentor_age": (18, 35), "max_group_size": (3, 8)}
@@ -138,6 +138,12 @@ def _asset_path(name: str):
 
 def _asset(name: str) -> bytes:
     return resources.files("fm_mentor_opt").joinpath(name).read_bytes()
+
+
+def themed_page(theme: str) -> bytes:
+    """The page, already in the user's theme, so it never paints in another one first."""
+    page = _asset("static/index.html")
+    return page.replace(b'<html lang="en">', f'<html lang="en" data-theme="{theme}">'.encode(), 1)
 
 
 # The page's own files, by extension. Only these types, and only from these folders, are served.
@@ -439,7 +445,9 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:  # noqa: N802
             state.lifecycle.ping()
             if self.path in ("/", "/index.html"):
-                return self._send(200, _asset("static/index.html"), "text/html; charset=utf-8")
+                return self._send(
+                    200, themed_page(state.settings.theme), "text/html; charset=utf-8"
+                )
             if self.path == "/api/save-status":
                 with state.lock:
                     return self._json(save_status(state))
@@ -501,6 +509,15 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return self._load(
                     lambda: start_copy_load(path, uid), path.name, settings, path=path
                 )
+            if self.path == "/api/theme":
+                theme = body.get("theme")
+                if not isinstance(theme, str) or theme not in THEMES:
+                    return self._error("Pick Graphite, Home kit or Pitch by day.")
+                try:
+                    state.settings.set_theme(theme)
+                except OSError as exc:
+                    return self._error("Couldn't save the theme.", 500, exc)
+                return self._json({"theme": theme})
             if self.path == "/api/forget-club":
                 state.settings.forget_club(Path(str(body.get("path", ""))))
                 return self._json({"ok": True})

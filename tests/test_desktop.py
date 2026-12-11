@@ -160,3 +160,22 @@ def test_falls_back_when_the_native_window_fails(monkeypatch, tmp_path):
         "WebView2 runtime missing"
         in (tmp_path / "FM-Mentor-Optimizer" / "window-error.log").read_text()
     )
+
+
+def test_the_window_opens_in_the_saved_theme_colour(monkeypatch, tmp_path):
+    import sys
+    import types
+
+    from fm_mentor_opt.settings import Settings
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    opened = {}
+    fake = types.SimpleNamespace(
+        create_window=lambda *a, **kw: opened.update(kw), start=lambda: None
+    )
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    assert desktop.native_window("http://127.0.0.1:1/")
+    assert opened["background_color"] == "#101315"  # nothing saved yet: Graphite
+    Settings(desktop.app_data_dir() / "settings.json").set_theme("pitch")
+    desktop.native_window("http://127.0.0.1:1/")
+    assert opened["background_color"] == "#F4F5EF"

@@ -55,7 +55,7 @@ def test_only_the_apps_own_api_is_called():
     assert calls <= {
         "/api/saves", "/api/folders", "/api/folders/remove", "/api/open", "/api/forget-club",
         "/api/clubs", "/api/upload", "/api/demo", "/api/analyze", "/api/extras", "/api/market",
-        "/api/ping", "/api/bye", "/api/reload", "/api/save-status",
+        "/api/ping", "/api/bye", "/api/reload", "/api/save-status", "/api/theme",
     }  # fmt: skip
     assert {"/api/extras", "/api/open", "/api/analyze", "/api/market"} <= calls
 
@@ -111,3 +111,14 @@ def test_the_script_is_split_into_ordered_files():
     srcs = re.findall(r'<script src="js/([a-z]+)\.js" defer></script>', PAGE)
     assert srcs == ["core", "start", "plan", "map", "squad", "panel", "market", "progress", "app"]
     assert "<script>" not in PAGE
+
+
+def test_the_footer_has_a_labelled_theme_picker():
+    assert "theme" in IDS
+    assert '<label for="theme">Theme</label>' in PAGE
+    picker = PAGE[
+        PAGE.index('<select id="theme">') : PAGE.index(
+            "</select>", PAGE.index('<select id="theme">')
+        )
+    ]
+    assert re.findall(r'<option value="([a-z]+)">', picker) == ["graphite", "kit", "pitch"]

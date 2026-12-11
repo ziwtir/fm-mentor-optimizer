@@ -43,4 +43,16 @@ setInterval(async () => {
   } catch { /* the app is closing */ }
 }, 5000);
 
+/* ---------------- theme ---------------- */
+$("theme").value = document.documentElement.dataset.theme || "graphite";
+$("theme").onchange = async () => {
+  const theme = $("theme").value;
+  document.documentElement.dataset.theme = theme;  // on at once; saving can catch up
+  try {
+    await api("/api/theme", { theme });
+  } catch {
+    toast("Couldn't save the theme. It's on for now.", true);
+  }
+};
+
 listSaves();

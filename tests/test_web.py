@@ -200,3 +200,23 @@ def test_nothing_else_is_served(tmp_path, path):
 def test_the_server_sends_404_for_unknown_files(base_url):
     status, _ = call(base_url + "/css/nope.css")  # no body: a GET
     assert status == 404
+
+
+def test_the_page_comes_in_the_saved_theme(base_url):
+    status, body = call(base_url + "/")
+    assert b'<html lang="en" data-theme="graphite">' in body
+    status, body = call(base_url + "/api/theme", {"theme": "kit"})
+    assert status == 200 and json.loads(body) == {"theme": "kit"}
+    status, body = call(base_url + "/")
+    assert status == 200 and b'<html lang="en" data-theme="kit">' in body
+
+
+def test_an_unknown_theme_is_refused(base_url):
+    for theme in ("neon", ["kit"], None):
+        status, body = call(base_url + "/api/theme", {"theme": theme})
+        assert (
+            status == 400
+            and json.loads(body)["error"] == "Pick Graphite, Home kit or Pitch by day."
+        )
+    status, body = call(base_url + "/")
+    assert b'data-theme="graphite"' in body
