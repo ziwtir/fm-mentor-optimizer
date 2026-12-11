@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1  # build the Wind
 
 Pushing a tag like `v0.3.0` builds the app on GitHub Actions and attaches the zip to a release.
 
-On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave) by Randal S. Olson (MIT licence). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with a single static page and a small JSON API, so there are no web dependencies to install or package.
+On Windows the app opens in a native window (pywebview with Microsoft's WebView2, which ships with Windows 10/11). If that can't start, it falls back to an Edge or Chrome app-mode window, and the page sends a heartbeat so the app still quits when you close it. The project is pinned to Python 3.13 (`.python-version`) for pywebview's Windows support. Saves are read with [fmsave](https://github.com/rhiever/fmsave) by Randal S. Olson (MIT licence). The three themes use the fonts [Figtree](https://github.com/erikdkennedy/figtree), [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [Rubik](https://github.com/googlefonts/rubik), taken from [google/fonts](https://github.com/google/fonts) and shipped inside the app under the SIL Open Font License (each licence sits beside its font in `static/fonts`). The app runs on Python's built-in HTTP server, bound to `127.0.0.1` only, with one page, its style, script and font files, and a small JSON API, so there are no web dependencies to install or package.
 
 ## How it works
 
@@ -109,7 +109,9 @@ src/fm_mentor_opt/
   web.py       local server + JSON API (standard library only)
   desktop.py   native app window, fallbacks, single instance, quit on close
   settings.py  remembered extra save folders
-  static/      the app's single page (HTML, CSS, JS, no build step)
+  static/      the app's page, no build step: index.html, css/ (tokens.css holds the three
+               themes' colours and fonts, base.css the styles), js/ (one file per screen,
+               loaded in order), fonts/ (with their licences)
   cli.py       command-line interface; no arguments opens the app
 tests/         pytest suite, including real HTTP tests against the server
   test_real_reader.py  the app against the real fmsave, on tiny synthetic saves

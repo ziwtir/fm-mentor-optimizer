@@ -1,0 +1,159 @@
+/* The three themes. Every colour in the app comes from here; nothing else holds a colour.
+   Text pairs are at least 4.5:1 and graphics at least 3:1 (tests/test_themes.py checks them).
+   --bad-fill is only ever a background behind white text; red graphics use --bad. */
+
+@font-face {
+  font-family: "Figtree";
+  src: url("../fonts/figtree/Figtree-Variable.ttf") format("truetype");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rubik";
+  src: url("../fonts/rubik/Rubik-Variable.ttf") format("truetype");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("../fonts/bricolage-grotesque/BricolageGrotesque-Variable.ttf") format("truetype");
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+:root {
+  --s-1: 0.8125rem; --s0: 0.9375rem; --s1: 1.25rem; --s2: 1.75rem; --s3: 2.75rem;
+}
+
+/* Graphite: dark grey and teal, Figtree. The default. */
+:root, [data-theme="graphite"] {
+  --bg: #101315;
+  --rail: #0C0F11;
+  --panel: #171C1F;
+  --raised: #1E2428;
+  --line: #263035;
+  --control-border: #66737A;
+  --text: #E7EEF0;
+  --soft: #C9D3D7;
+  --muted: #9AA8AE;
+  --accent: #2BB3A3;
+  --accent-ink: #061A18;
+  --accent-text: #4FD1C1;
+  --accent-hover: #3CC9B8;
+  --boost: #E3A72F;
+  --warn: #FF9F5A;
+  --bad: #FF8080;
+  --bad-fill: #C0392B;
+  --hi-bg: #173C37;
+  --hi-fg: #7FE3D6;
+  --mid-bg: #1E2A30;
+  --mid-fg: #E7EEF0;
+  --lo-bg: #3A2F1A;
+  --lo-fg: #F5C98A;
+  --bad-bg: #3F1F1F;
+  --bad-fg: #FFA3A3;
+  --warn-bg: #2B2218;
+  --warn-border: #5E4424;
+  --warn-fg: #F7DCC0;
+  --bad-border: #6B2C28;
+  --other-dot: #5D6A70;
+  --mentor-dot: #E7EEF0;
+  --rail-text: #E7EEF0;
+  --rail-muted: #9AA8AE;
+  --rail-line: #263035;
+  --rail-accent: #2BB3A3;
+  --rail-accent-ink: #061A18;
+  --focus: rgba(79, 209, 193, 0.45);
+  --overlay: rgba(16, 19, 21, 0.92);
+  --body: "Figtree", "Segoe UI", sans-serif;
+  --display: "Figtree", "Segoe UI", sans-serif;
+}
+
+/* Home kit: deep teal and mustard, Bricolage Grotesque. */
+[data-theme="kit"] {
+  --bg: #0B2629;
+  --rail: #082023;
+  --panel: #10343A;
+  --raised: #154047;
+  --line: #1F4C52;
+  --control-border: #5F8587;
+  --text: #ECF4F3;
+  --soft: #CFE2E0;
+  --muted: #A4C2C0;
+  --accent: #E3A72F;
+  --accent-ink: #17282A;
+  --accent-text: #F0BC52;
+  --accent-hover: #EDB84A;
+  --boost: #E3A72F;
+  --warn: #FFB38A;
+  --bad: #FF8A7A;
+  --bad-fill: #C0392B;
+  --hi-bg: #17524C;
+  --hi-fg: #8FE3D3;
+  --mid-bg: #18414A;
+  --mid-fg: #ECF4F3;
+  --lo-bg: #4A3B17;
+  --lo-fg: #F7D58A;
+  --bad-bg: #4A2321;
+  --bad-fg: #FFA99C;
+  --warn-bg: #3A3020;
+  --warn-border: #6A5226;
+  --warn-fg: #F7DDB5;
+  --bad-border: #7A332D;
+  --other-dot: #5F7F80;
+  --mentor-dot: #ECF4F3;
+  --rail-text: #ECF4F3;
+  --rail-muted: #A4C2C0;
+  --rail-line: #1F4C52;
+  --rail-accent: #E3A72F;
+  --rail-accent-ink: #17282A;
+  --focus: rgba(240, 188, 82, 0.45);
+  --overlay: rgba(11, 38, 41, 0.92);
+  --body: "Bricolage Grotesque", "Segoe UI", sans-serif;
+  --display: "Bricolage Grotesque", "Segoe UI", sans-serif;
+}
+
+/* Pitch by day: light, forest green and gold, Rubik. */
+[data-theme="pitch"] {
+  --bg: #F4F5EF;
+  --rail: #14432B;
+  --panel: #FFFFFF;
+  --raised: #FAFBF7;
+  --line: #E0E3D8;
+  --control-border: #7D8A82;
+  --text: #142019;
+  --soft: #2E3B33;
+  --muted: #5A6A60;
+  --accent: #14432B;
+  --accent-ink: #FFFFFF;
+  --accent-text: #14432B;
+  --accent-hover: #1C5838;
+  --boost: #A87C12;
+  --warn: #8A5A00;
+  --bad: #B23A2E;
+  --bad-fill: #B23A2E;
+  --hi-bg: #DCEFE2;
+  --hi-fg: #14532D;
+  --mid-bg: #ECEFE7;
+  --mid-fg: #142019;
+  --lo-bg: #FBEFD0;
+  --lo-fg: #6A4A00;
+  --bad-bg: #F9DEDA;
+  --bad-fg: #8E1F16;
+  --warn-bg: #FFF4D6;
+  --warn-border: #E8C877;
+  --warn-fg: #5C3D00;
+  --bad-border: #E5A39B;
+  --other-dot: #7D8A82;
+  --mentor-dot: #142019;
+  --rail-text: #FFFFFF;
+  --rail-muted: #B5CDBE;
+  --rail-line: #24573C;
+  --rail-accent: #F2D04B;
+  --rail-accent-ink: #142019;
+  --focus: rgba(20, 67, 43, 0.40);
+  --overlay: rgba(244, 245, 239, 0.94);
+  --body: "Rubik", "Segoe UI", sans-serif;
+  --display: "Rubik", "Segoe UI", sans-serif;
+}
