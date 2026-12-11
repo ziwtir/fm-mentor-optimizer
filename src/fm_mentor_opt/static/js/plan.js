@@ -26,9 +26,13 @@ for (const id of ["max_mentee_age", "min_mentor_age"]) {
 const VIEWS = ["home", "plan", "map", "progress", "loans", "promises", "market", "squad"];
 function setView(v) {
   document.body.dataset.view = v;
+  const page = v === "player";  // the player page has no tab: the tab he came from stays chosen
+  $("player-view").hidden = !page;
+  if (!page) pageUid = null;
   for (const name of VIEWS) {
     const on = v === name;
     $(`${name}-view`).hidden = !on;
+    if (page) continue;
     $(`tab-${name}`).setAttribute("aria-selected", on);
     $(`tab-${name}`).tabIndex = on ? 0 : -1;
   }

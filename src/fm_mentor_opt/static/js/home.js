@@ -13,7 +13,7 @@ function homeSentence(n) {
 
 function homeButton(a) {
   if (a.action === "player") {
-    const p = a.uids.length ? lookup.get(a.uids[0]) : null;
+    const found = a.uids.length ? pagePlayer(a.uids[0]) : null, p = found && found.p;
     return p ? `<button class="btn" type="button" data-action="player" data-uid="${p.uid}">Open ${esc(p.name)}</button>` : "";
   }
   const label = HOME_ACTION[a.action];
@@ -51,6 +51,6 @@ $("home-body").addEventListener("click", (e) => {
   if (!b) return;
   if (b.id === "home-more") { homeAll = true; renderHome(report); return; }
   const action = b.dataset.action;
-  if (action === "player") openPlayer(Number(b.dataset.uid));
+  if (action === "player") openPage(Number(b.dataset.uid));
   else if (action) { setView(action); $(`tab-${action}`).focus(); }
 });

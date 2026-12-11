@@ -265,6 +265,13 @@
           <div class="empty" id="squad-empty" hidden></div>
           <p class="fineprint">Personality is 1–20, like FM attributes. Say is how much a player’s habits rub off, 0–100. Games, minutes and rating are for the first team this season.</p>
         </div>
+        <div id="player-view" hidden>
+          <button class="btn back" id="page-back" type="button"><span class="ico" data-icon="chevron-left"></span>Back</button>
+          <section class="view-head"><p class="kicker" id="page-kicker"></p><h2 class="view-title page-name" id="page-name" tabindex="-1"></h2><p class="sub" id="page-meta"></p></section>
+          <div class="tiles" id="page-tiles"></div>
+          <div class="ptabs" role="tablist" aria-label="About this player" id="page-tabs"></div>
+          <div id="page-body" role="tabpanel" aria-label="Player details"></div>
+        </div>
       </section>
     </main>
 
@@ -284,6 +291,7 @@
       <span class="mutedtxt" id="panel-count"></span>
       <span class="sr" id="panel-live" aria-live="polite"></span>
     </div>
+    <button class="btn small" id="panel-page" type="button">Full page</button>
     <button class="iconbtn framed" id="panel-close" type="button" aria-label="Close player details"><span class="ico" data-icon="close"></span></button>
   </header>
   <div class="panel-id">
@@ -308,6 +316,7 @@
 <script src="js/loans.js" defer></script>
 <script src="js/promises.js" defer></script>
 <script src="js/home.js" defer></script>
+<script src="js/player.js" defer></script>
 <script src="js/app.js" defer></script>
 </body>
 </html>

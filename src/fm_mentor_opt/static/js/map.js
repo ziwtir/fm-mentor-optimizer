@@ -144,3 +144,14 @@ addEventListener("resize", () => {
   clearTimeout(mapResize);
   mapResize = setTimeout(() => { if (report && !$("map-view").hidden) renderMap(report); }, 150);
 });
+
+/* ---------------- a player's personality over the saves (player page) ---------------- */
+function devChart(pts) {
+  const W = 320, H = 120, P = 16, qs = pts.map((x) => x[1]);
+  const lo = Math.max(1, Math.floor(Math.min(...qs)) - 1), hi = Math.min(20, Math.ceil(Math.max(...qs)) + 1);
+  const x = (i) => P + (i * (W - 2 * P)) / (pts.length - 1), y = (q) => H - P - ((q - lo) / (hi - lo || 1)) * (H - 2 * P);
+  const line = pts.map(([, q], i) => `${x(i).toFixed(1)},${y(q).toFixed(1)}`).join(" ");
+  return `<svg class="dev" viewBox="0 0 ${W} ${H}" role="img" aria-label="Personality from ${fmt(qs[0])} to ${fmt(qs[qs.length - 1])}">
+    <polyline class="dev-line" points="${line}" fill="none"/>${pts.map(([, q], i) => `<circle class="dev-dot" cx="${x(i).toFixed(1)}" cy="${y(q).toFixed(1)}" r="3.5"/>`).join("")}</svg>`;
+}
+

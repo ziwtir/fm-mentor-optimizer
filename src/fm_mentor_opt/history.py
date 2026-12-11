@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
@@ -73,3 +74,19 @@ def sort_key(check: CheckIn) -> tuple:
 def earlier_than(checks: list[CheckIn], current: CheckIn) -> list[CheckIn]:
     """Check-ins from before `current` in game time, oldest first."""
     return [c for c in checks if c.id != current.id and sort_key(c) < sort_key(current)]
+
+
+def history_points(checks: list[CheckIn], cfg: Any) -> dict[str, list[list[Any]]]:
+    """Each player's personality at every dated check-in, oldest first, keyed by uid as text."""
+    from .audit import personality_quality
+
+    out: dict[str, list[list[Any]]] = {}
+    for check in checks:
+        if check.when is None:
+            continue
+        for p in check.squad.players:
+            if p.personality is None:
+                continue
+            point = [check.when.isoformat(), round(personality_quality(p, cfg), 1)]
+            out.setdefault(str(p.uid), []).append(point)
+    return out

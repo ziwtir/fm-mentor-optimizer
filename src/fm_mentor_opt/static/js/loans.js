@@ -28,7 +28,7 @@ function renderLoans(r) {
   const tile = (n, label, cls = "") => `<div class="tile"><b class="${cls}">${n}</b><span>${label}</span></div>`;
   const row = (x) => {
     const lv = loanLevel(x.minutes), width = Math.max(2, Math.round((x.minutes / longest) * 100));
-    return `<tr class="lrow ${lv}"><th scope="row" class="lname" tabindex="-1">${esc(x.name)}</th><td>${x.age ?? "–"}</td>
+    return `<tr class="lrow ${lv}"><th scope="row" class="lname" tabindex="-1"><button class="pl" type="button" data-page="${x.uid}">${esc(x.name)}</button></th><td>${x.age ?? "–"}</td>
       <td>${esc(x.club || "–")}</td><td class="r">${x.starts} (${x.sub_apps})</td>
       <td><span class="mins"><span class="mbar" aria-hidden="true"><i style="width:${width}%"></i></span><span class="num${lv === "barely" ? " warn" : ""}">${num(x.minutes)}</span>${lv === "barely" ? '<span class="sr"> (barely playing)</span>' : ""}</span></td>
       <td class="r">${x.rating == null ? "–" : Number(x.rating).toFixed(2)}</td><td class="r">${x.potential ?? "–"}</td></tr>`;

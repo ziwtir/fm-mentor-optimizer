@@ -36,7 +36,7 @@ from .adapter import (
 )
 from .audit import AuditConfig
 from .desktop import Lifecycle, app_data_dir
-from .history import CheckIn, History, club_key, earlier_than, sort_key
+from .history import CheckIn, History, club_key, earlier_than, history_points, sort_key
 from .market import MAX_AGE, search_market, worth_considering
 from .models import Market, Squad
 from .plan_memory import TICK_KEY, PlanMemory, RememberedPlan, groups_done
@@ -478,6 +478,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 report["path"] = str(state.source_path) if state.source_path else None
                 report["progress"] = progress_payload(state, report["settings"]["max_mentee_age"])
                 report["plan_text"] = plan_text(report)
+                report["history_points"] = history_points(state.checkins, AuditConfig())
                 report["extras_pending"] = state.extras_pending
             state.save_plan()  # keep this plan for the next visit; the last visit stays on show
             self._json(report)
