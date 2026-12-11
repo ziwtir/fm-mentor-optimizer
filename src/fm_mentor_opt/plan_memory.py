@@ -31,6 +31,19 @@ class RememberedPlan(BaseModel):
     # Steps the user ticked by hand ("Done in FM"), as tick keys. Part 1's files have none.
     ticked: list[str] = []
     club: str = ""  # the club's name as the app shows it, for the start screen
+    already: list[str] = []  # tick keys of the groups FM already had set up at the time
+
+
+def group_key(uids) -> str:
+    """A group's tick key: "g:" and its players' uids in ascending order."""
+    return "g:" + ",".join(str(u) for u in sorted(uids))
+
+
+def groups_done(plan: RememberedPlan) -> int:
+    """How many of the plan's groups were done: set up in FM, or ticked "Done in FM" by hand."""
+    keys = {group_key(m.uid for m in g) for g in plan.groups}
+    done = len(keys & (set(plan.already) | set(plan.ticked)))
+    return done if plan.already else max(done, plan.set_up)  # part 1 kept only a count
 
 
 # A ticked step: a group to set up (g), players to take out (out) or a group to break up

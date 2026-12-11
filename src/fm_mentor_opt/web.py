@@ -36,10 +36,10 @@ from .adapter import (
 )
 from .audit import AuditConfig
 from .desktop import Lifecycle, app_data_dir
-from .history import CheckIn, History, earlier_than, sort_key
+from .history import CheckIn, History, club_key, earlier_than, sort_key
 from .market import MAX_AGE, search_market, worth_considering
 from .models import Market, Squad
-from .plan_memory import TICK_KEY, PlanMemory, RememberedPlan
+from .plan_memory import TICK_KEY, PlanMemory, RememberedPlan, groups_done
 from .progress import compare
 from .report import about, build_report, market_json, plan_text, remember
 from .settings import THEMES, Settings, folder_from_input
@@ -114,6 +114,36 @@ def demo_checkins(squad: Squad) -> list[CheckIn]:
         id="sample-now", taken_at=earlier[-1].taken_at, source="Sample squad", squad=squad
     )
     return [*earlier, now]
+
+
+def last_visits(history_root: Path) -> dict[str, dict[str, Any]]:
+    """How each save looked when it was last opened here, keyed by club_key(save file name).
+
+    Read from the plan files kept beside the history (one per save file); the newest wins when
+    two clubs' folders hold a plan for the same file name. Damaged files are skipped.
+    """
+    newest: dict[str, RememberedPlan] = {}
+    try:
+        files = list(history_root.glob("*/plans/*.json"))
+    except OSError:
+        return {}
+    for f in files:
+        try:
+            plan = RememberedPlan.model_validate_json(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        key = f.stem
+        if key not in newest or plan.saved_at > newest[key].saved_at:
+            newest[key] = plan
+    return {
+        key: {
+            "club": plan.club,
+            "game_date": plan.game_date.isoformat() if plan.game_date else None,
+            "groups": len(plan.groups),
+            "done": groups_done(plan),
+        }
+        for key, plan in newest.items()
+    }
 
 
 def progress_payload(state: AppState, max_mentee_age: int) -> dict[str, Any]:
@@ -612,9 +642,13 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _saves(self) -> None:
             folders = state.settings.extra_folders
+            saves = find_saves(extra_folders=folders)
+            visits = last_visits(state.history.root)
+            for s in saves:
+                s["last"] = visits.get(club_key(Path(s["path"]).name))
             self._json(
                 {
-                    "saves": find_saves(extra_folders=folders),
+                    "saves": saves,
                     "folders": folders,
                     "version": __version__,
                 }

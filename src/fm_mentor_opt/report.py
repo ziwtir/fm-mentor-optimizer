@@ -12,7 +12,13 @@ from .arrange import arrange, fm_group_name
 from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
 from .market import MarketResult
 from .models import Player, Squad
-from .plan_memory import RememberedMember, RememberedPlan, plan_changes, plan_moves
+from .plan_memory import (
+    RememberedMember,
+    RememberedPlan,
+    group_key,
+    plan_changes,
+    plan_moves,
+)
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
 from .traits import PROTECTED, risk_text, trait_risks
@@ -352,6 +358,9 @@ def remember(
         source=source,
         club=r["club"],
         ticked=sorted(set(ticked)),
+        already=[
+            group_key(m["uid"] for m in g["members"]) for g in r["groups"] if g.get("already")
+        ],
         game_date=game_date,
         saved_at=datetime.now().replace(microsecond=0),
         groups=[

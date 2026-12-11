@@ -7,6 +7,18 @@ async function listSaves() {
   }
 }
 
+// What a save looked like when it was last opened here.
+function lastLine(last) {
+  if (!last) return { text: "Not opened here yet", done: false };
+  const n = last.groups;
+  if (!n) return { text: "Last time: no groups to set up", done: false };
+  if (last.done >= n) return { text: n === 1 ? "Last time: 1 group, set up in FM" : `Last time: ${n} groups, all set up in FM`, done: true };
+  return { text: `Last time: ${n} group${n === 1 ? "" : "s"}, ${last.done} set up in FM`, done: false };
+}
+
+const savedWhen = (iso) => when(iso).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase());
+
+let shownSaves = [];
 function renderSaves({ saves, folders, version }) {
   $("version").textContent = `Version ${version}.`;
   $("rail-version").textContent = `Version ${version}`;
@@ -15,21 +27,28 @@ function renderSaves({ saves, folders, version }) {
     `<span>${esc(f)} <button class="linkbtn" data-remove="${esc(f)}">Remove</button></span>`).join(", ") : "";
   $("folders").querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () =>
     renderSaves(await api("/api/folders/remove", { path: b.dataset.remove }))));
+  shownSaves = saves.slice(0, 12);
   if (!saves.length) {
     $("saves").innerHTML = `<div class="empty">No FM saves found. If you keep your saves somewhere else, add that folder below.</div>`;
     return;
   }
-  $("saves").innerHTML = saves.slice(0, 12).map((s, i) => `
-    <button class="save${s.is_backup ? " backup" : ""}" data-i="${i}">
-      <span class="name">${esc(s.name)}</span>
-      <span class="meta">${esc(s.game)}</span>
-      <span class="meta size">${fmt(s.size_mb, 0)} MB</span>
-      <span class="meta">${esc(when(s.modified))}</span>
-      <span class="open">Analyse</span>
-    </button>`).join("");
-  $("saves").querySelectorAll(".save").forEach((b) =>
-    b.addEventListener("click", () => openSave(saves[b.dataset.i])));
+  $("saves").innerHTML = shownSaves.map((s, i) => {
+    const line = lastLine(s.last);
+    const club = s.last && (s.last.club || s.last.game_date)
+      ? [s.last.club, s.last.game_date ? dateText(s.last.game_date) : ""].filter(Boolean).join(", ") : "";
+    return `<div class="save${s.is_backup ? " backup" : ""}" data-i="${i}">
+      <div class="save-main"><span class="name">${esc(s.name)}</span>${club ? `<span class="club">${esc(club)}</span>` : ""}
+        <span class="last${line.done ? " done" : ""}">${line.done ? icon("check") : ""}${esc(line.text)}</span></div>
+      <div class="save-meta"><span>${esc(s.game)}, ${fmt(s.size_mb, 0)} MB</span><span>Saved ${esc(savedWhen(s.modified))}</span></div>
+      <button class="btn${i === 0 ? " go" : ""}" type="button" data-i="${i}" aria-label="Analyse ${esc(s.name)}">Analyse</button>
+    </div>`;
+  }).join("");
 }
+// The whole row opens the save; its Analyse button is the same thing for the keyboard.
+$("saves").addEventListener("click", (e) => {
+  const row = e.target.closest(".save[data-i]");
+  if (row && shownSaves[row.dataset.i]) openSave(shownSaves[row.dataset.i]);
+});
 
 $("add-folder-btn").onclick = () => { $("add-folder").hidden = false; $("folder-path").focus(); };
 $("add-folder").onsubmit = async (e) => {
