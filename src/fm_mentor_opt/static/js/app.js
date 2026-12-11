@@ -11,7 +11,7 @@ async function reloadSave(automatic) {
   reloading = true;
   const btn = $("reload");
   btn.disabled = true;
-  btn.textContent = "Reading save…";
+  $("reload-label").textContent = "Reading save…";
   try {
     report = await api("/api/reload", settingsBody());
     render(false);
@@ -30,7 +30,7 @@ async function reloadSave(automatic) {
   } finally {
     reloading = false;
     btn.disabled = false;
-    btn.textContent = "Reload save";
+    $("reload-label").textContent = "Reload save";
   }
 }
 $("reload").onclick = () => reloadSave(false);

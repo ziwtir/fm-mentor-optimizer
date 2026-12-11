@@ -55,6 +55,7 @@ function render(animate) {
   for (const p of [...pr.promote, ...pr.fine, ...pr.skip]) if (!lookup.has(p.uid)) lookup.set(p.uid, { ...p, youth: true });
 
   $("club").textContent = r.club;
+  renderSwitcherButton(r);
   $("change-club").hidden = !(r.club_picked || r.club_guessed);
   const flaggedText = c.flagged === 1 ? "1 shouldn’t be near them" : `${c.flagged} shouldn’t be near them`;
   $("summary").textContent = `${c.players} first-team players. ${c.mentees} are young enough to mentor, ${c.mentors} would make good mentors, and ${c.flagged ? flaggedText : "nobody needs keeping away"}.`;

@@ -20,7 +20,22 @@ a { color: var(--accent-text); }
 .stage { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; }
 main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-stretch: condensed; font-size: var(--fs-card); font-weight: 700; line-height: 1.05; }
-.rail .brand { padding: 4px 10px 20px; }
+.rail .brand { padding: 4px 10px 16px; }
+.switch-anchor { margin: 0 0 14px; }
+.switcher { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; background: var(--rail-button); color: var(--rail-button-ink); border: 1px solid var(--rail-button-border); border-radius: 8px; cursor: pointer; }
+.switcher:hover { background: var(--rail-button-hover); }
+.sw-text { display: grid; min-width: 0; }
+.sw-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-text span { font-size: var(--fs-note); }
+.switch-pop { left: 0; right: auto; width: 300px; color: var(--text); }
+.switch-list { display: grid; gap: 2px; }
+.sw-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 10px; text-align: left; border: 0; border-radius: 8px; background: none; color: var(--text); }
+button.sw-item { cursor: pointer; }
+button.sw-item:hover { background: var(--panel); }
+.sw-item .sub { display: block; font-size: var(--fs-note); color: var(--muted); }
+.sw-item.current { display: block; background: var(--panel); }
+.sw-item.action { border-top: 1px solid var(--line); border-radius: 0; }
+.tab .short { display: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 32px; border-bottom: 1px solid var(--line); }
 .topbar small { font-family: var(--body); font-stretch: normal; font-size: var(--fs-note); font-weight: 400; color: var(--muted); margin-left: 6px; }
 
@@ -33,6 +48,7 @@ main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 .tab small { margin-left: auto; font-size: var(--fs-note); color: var(--rail-muted); font-weight: 400; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 4px 0; }
 .rail-foot p { margin: 4px 8px 0; font-size: var(--fs-note); color: var(--rail-muted); }
+.rail .switcher:focus-visible, .rail .tab:focus-visible { outline-color: var(--rail-accent); }
 .rail :focus-visible { outline-color: var(--rail-accent); }
 .rail .btn { background: var(--rail-button); color: var(--rail-button-ink); border-color: var(--rail-button-border); }
 .rail .btn:hover { background: var(--rail-button-hover); }
@@ -377,13 +393,18 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 
 @media (max-width: 900px) {
   .app.with-rail { background: none; }
-  .rail { position: static; height: auto; flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; }
-  .rail .brand { padding: 4px 10px; }
-  .tablist { flex-direction: row; flex-wrap: wrap; }
-  .tab { width: auto; }
+  .rail { position: static; height: auto; flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 10px; padding: 10px 12px 0; }
+  .rail .brand { padding: 0 2px; }
+  .rail .brand-name { display: none; }
+  .switch-anchor { margin: 0; }
+  .switcher { min-height: 48px; }
+  .sw-text { display: flex; align-items: baseline; gap: 8px; }
+  .tablist { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0 -12px; border-bottom: 1px solid var(--rail-line); }
+  .tab { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 2px; border-radius: 0; text-align: center; font-size: var(--fs-note); min-height: 56px; }
+  .tab .long, .tab small { display: none; }
+  .tab .short { display: inline; }
   .tab[aria-selected="true"] { box-shadow: inset 0 -3px 0 var(--rail-accent); }
-  .rail-foot { margin: 0 0 0 auto; flex-direction: row; padding: 0; }
-  .rail-foot p { display: none; }
+  .rail-foot { display: none; }
   main, .topbar, footer { padding-left: 16px; padding-right: 16px; }
   .save { grid-template-columns: minmax(0, 1fr) auto; }
   .save-meta { display: none; }

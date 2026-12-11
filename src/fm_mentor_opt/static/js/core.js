@@ -54,7 +54,6 @@ function show(view) {
   $("rail").hidden = !results;
   document.querySelector(".app").classList.toggle("with-rail", results);
   $("topbar").hidden = results;
-  $("change").hidden = !results;
   $("reload").hidden = !results || !(report && report.reloadable);
   if (!results) closePanel();
   window.scrollTo(0, 0);

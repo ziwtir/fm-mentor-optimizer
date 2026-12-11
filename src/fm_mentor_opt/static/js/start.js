@@ -231,7 +231,51 @@ const openFile = (f) => {
 };
 
 $("demo").onclick = () => load("Opening the sample squad", (token) => api("/api/demo", { load: token }));
-$("change").onclick = () => { show("picker"); listSaves(); };
+
+/* ---------------- the save switcher in the rail ---------------- */
+// Up to five recent saves (the open one first), then "Reload this save" and "See all saves".
+function switcherItems(saves, currentPath, reloadable) {
+  const same = (a, b) => a && b && a.toLowerCase() === b.toLowerCase();
+  const current = saves.find((s) => same(s.path, currentPath));
+  const recent = [...(current ? [current] : []), ...saves.filter((s) => s !== current)].slice(0, 5);
+  const items = recent.map((s) => ({ kind: "save", label: s.name, sub: lastLine(s.last).text, path: s.path, current: s === current }));
+  if (reloadable) items.push({ kind: "reload", label: "Reload this save", current: false });
+  items.push({ kind: "all", label: "See all saves", current: false });
+  return items;
+}
+
+function renderSwitcher() {
+  const items = switcherItems(shownSaves, report && report.path, Boolean(report && report.reloadable));
+  $("switcher-list").innerHTML = items.map((x, i) => x.kind === "save" && x.current
+    ? `<div class="sw-item current"><b>${esc(x.label)}</b><span class="sub">Open now</span></div>`
+    : `<button class="sw-item${x.kind === "save" ? "" : " action"}" type="button" data-i="${i}">${x.kind === "reload" ? icon("refresh") : ""}<span><b>${esc(x.label)}</b>${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ""}</span></button>`).join("");
+  $("switcher-list").dataset.items = JSON.stringify(items);
+}
+
+function renderSwitcherButton(r) {
+  $("sw-club").textContent = r.club;
+  $("sw-date").textContent = r.game_date ? dateText(r.game_date) : r.source || "";
+}
+
+const switcherPop = popover($("switcher"), $("switcher-pop"), async () => {
+  renderSwitcher();
+  const first = $("switcher-list").querySelector("button");
+  if (first) first.focus();
+  try {
+    const fresh = await api("/api/saves");
+    shownSaves = fresh.saves.slice(0, 12);
+    if (!$("switcher-pop").hidden) renderSwitcher();
+  } catch { /* the list shown is the one from before */ }
+});
+$("switcher-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-i]");
+  if (!b) return;
+  const item = JSON.parse($("switcher-list").dataset.items)[b.dataset.i];
+  switcherPop.close(false);
+  if (item.kind === "reload") reloadSave(false);
+  else if (item.kind === "all") { show("picker"); listSaves(); }
+  else openSave(shownSaves.find((s) => s.path === item.path));
+});
 
 let dragDepth = 0;
 addEventListener("dragenter", (e) => { e.preventDefault(); if (++dragDepth === 1) $("drop").hidden = false; });

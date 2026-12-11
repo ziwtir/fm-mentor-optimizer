@@ -13,18 +13,24 @@
   <nav class="rail" id="rail" aria-label="Mentoring Optimizer" hidden>
     <div class="brand">
       <span class="brand-mark" data-icon="logo"></span>
-      <span>Mentoring<br>Optimizer</span>
+      <span class="brand-name">Mentoring<br>Optimizer</span>
+    </div>
+    <div class="pop-anchor switch-anchor">
+      <button class="switcher" id="switcher" type="button" aria-expanded="false" aria-controls="switcher-pop"><span class="sr">Switch save: </span><span class="sw-text"><b id="sw-club"></b><span id="sw-date"></span></span><span class="ico" data-icon="chevron-down"></span></button>
+      <div class="popover switch-pop" id="switcher-pop" role="dialog" aria-labelledby="switcher-title" hidden>
+        <p class="pop-title" id="switcher-title">Your saves</p>
+        <div class="switch-list" id="switcher-list"></div>
+      </div>
     </div>
     <div class="tablist" role="tablist" aria-label="Views" aria-orientation="vertical" id="tablist">
-      <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view"><span class="ico" data-icon="plan"></span>Mentoring plan</button>
-      <button class="tab" role="tab" id="tab-map" aria-selected="false" aria-controls="map-view" tabindex="-1"><span class="ico" data-icon="map"></span>Squad map</button>
-      <button class="tab" role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view" tabindex="-1"><span class="ico" data-icon="progress"></span>Progress<small id="tab-progress-note"></small></button>
-      <button class="tab" role="tab" id="tab-market" aria-selected="false" aria-controls="market-view" tabindex="-1"><span class="ico" data-icon="sign"></span>Sign a mentor</button>
-      <button class="tab" role="tab" id="tab-squad" aria-selected="false" aria-controls="squad-view" tabindex="-1"><span class="ico" data-icon="squad"></span>Whole squad</button>
+      <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view"><span class="ico" data-icon="plan"></span><span class="long">Mentoring plan</span><span class="short">Plan</span></button>
+      <button class="tab" role="tab" id="tab-map" aria-selected="false" aria-controls="map-view" tabindex="-1"><span class="ico" data-icon="map"></span><span class="long">Squad map</span><span class="short">Map</span></button>
+      <button class="tab" role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view" tabindex="-1"><span class="ico" data-icon="progress"></span><span class="long">Progress</span><span class="short">Progress</span><small id="tab-progress-note"></small></button>
+      <button class="tab" role="tab" id="tab-market" aria-selected="false" aria-controls="market-view" tabindex="-1"><span class="ico" data-icon="sign"></span><span class="long">Sign a mentor</span><span class="short">Sign</span></button>
+      <button class="tab" role="tab" id="tab-squad" aria-selected="false" aria-controls="squad-view" tabindex="-1"><span class="ico" data-icon="squad"></span><span class="long">Whole squad</span><span class="short">Squad</span></button>
     </div>
     <div class="rail-foot">
-      <button class="btn" id="reload" hidden title="Read the latest version of this save">Reload save</button>
-      <button class="btn" id="change" hidden>Change save</button>
+      <button class="btn" id="reload" type="button" hidden title="Read the latest version of this save"><span class="ico" data-icon="refresh"></span><span id="reload-label">Reload save</span></button>
       <p id="rail-version"></p>
     </div>
   </nav>
