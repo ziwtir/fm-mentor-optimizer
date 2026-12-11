@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,7 @@ DEFAULT_THEME = "graphite"
 class Settings:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._lock = threading.Lock()  # the server saves from several threads at once
         self.data: dict[str, Any] = {"extra_folders": [], "clubs": {}}
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -73,8 +77,18 @@ class Settings:
         self._save()
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+        """Write the whole file at once: a reader (or a crash) never sees half of it."""
+        with self._lock:
+            text = json.dumps(self.data, indent=2)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".settings-", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.replace(tmp, self.path)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
 
 
 def folder_from_input(text: str) -> Path:

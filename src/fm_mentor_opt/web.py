@@ -158,32 +158,74 @@ STATIC_TYPES: dict[str, str] = {
 STATIC_FOLDERS = ("css", "js", "fonts")
 
 
+def _static_index(root) -> dict[str, Any]:
+    """Every file the page may ask for, by its URL: the files that really are in static/css,
+    static/js and static/fonts, with a type we serve. Built from the folder, never from the URL."""
+    index: dict[str, Any] = {}
+
+    def walk(folder, url: str, depth: int) -> None:
+        try:
+            entries = list(folder.iterdir())
+        except (OSError, ValueError):
+            return
+        for entry in entries:
+            name = entry.name
+            if entry.is_dir():
+                if depth < 3:
+                    walk(entry, f"{url}/{name}", depth + 1)
+            elif "." in name and "." + name.rsplit(".", 1)[-1].lower() in STATIC_TYPES:
+                index[f"{url}/{name}"] = entry
+
+    for top in STATIC_FOLDERS:
+        walk(root.joinpath(top), f"/{top}", 1)
+    return index
+
+
+_STATIC_INDEXES: dict[str, dict[str, Any]] = {}
+
+
 def static_file(url_path: str, root) -> tuple[bytes, str] | None:
     """A style, script or font file of the page, or None for anything else.
 
-    `root` is the package's `static` folder (a Path or an importlib Traversable). Paths with `..`,
-    `%`, `?`, backslashes or empty segments are refused rather than cleaned up: no packaged file
-    name needs any of them.
+    `root` is the package's `static` folder (a Path or an importlib Traversable). The URL is only
+    ever looked up among the files found in that folder, so no part of it (a drive letter such
+    as "D:", "C:..", a device name such as "CON", "..", "%2e") is ever turned into a path.
     """
-    if not url_path.startswith("/") or any(c in url_path for c in "%?#\\"):
+    key = str(root)
+    index = _STATIC_INDEXES.get(key)
+    if index is None:
+        index = _STATIC_INDEXES[key] = _static_index(root)
+    target = index.get(url_path)
+    if target is None:
         return None
-    parts = url_path[1:].split("/")
-    if len(parts) < 2 or parts[0] not in STATIC_FOLDERS:
-        return None
-    if any(p in ("", ".", "..") for p in parts):
-        return None
-    kind = (
-        STATIC_TYPES.get("." + parts[-1].rsplit(".", 1)[-1].lower()) if "." in parts[-1] else None
-    )
-    if kind is None:
-        return None
-    target = root
-    for p in parts:
-        target = target.joinpath(p)
     try:
-        return target.read_bytes(), kind
+        return target.read_bytes(), STATIC_TYPES["." + url_path.rsplit(".", 1)[-1].lower()]
     except (OSError, ValueError):
-        return None  # missing, or a folder
+        return None
+
+
+# The app's own window, and nobody else's page. A website can point its own name at 127.0.0.1
+# (DNS rebinding) or send a form here; the Host and Origin headers give both away.
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+def _host_name(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value.split("]", 1)[0] + "]"
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def from_this_app(host: str | None, origin: str | None) -> bool:
+    if host is not None and _host_name(host) not in LOCAL_HOSTS:
+        return False
+    if origin is not None:
+        rest = origin.strip().lower()
+        if not rest.startswith("http://"):
+            return False  # "null" (a sandboxed page or a file), https, anything else
+        if _host_name(rest[len("http://") :].split("/", 1)[0]) not in LOCAL_HOSTS:
+            return False
+    return True
 
 
 def read_save_copy(src: Path, club_uid: int | None = None) -> Squad:
@@ -447,7 +489,16 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             self._analysis(settings)
 
         # ------------------------------------------------------------ routes
+        def _stranger(self) -> bool:
+            """A request from another website's page: refused before anything happens."""
+            if from_this_app(self.headers.get("Host"), self.headers.get("Origin")):
+                return False
+            self._error("Forbidden", HTTPStatus.FORBIDDEN)
+            return True
+
         def do_GET(self) -> None:  # noqa: N802
+            if self._stranger():
+                return
             state.lifecycle.ping()
             if self.path in ("/", "/index.html"):
                 return self._send(
@@ -477,6 +528,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             )
 
         def do_POST(self) -> None:  # noqa: N802
+            if self._stranger():
+                return
             if self.path == "/api/bye":  # the page is closing (or reloading)
                 state.lifecycle.bye()
                 return self._json({"ok": True})

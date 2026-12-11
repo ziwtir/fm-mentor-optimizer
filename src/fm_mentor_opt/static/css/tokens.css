@@ -75,7 +75,6 @@
   --rail-button-hover: #1E2428;
   --rail-button-ink: #E7EEF0;
   --rail-button-border: #263035;
-  --focus: rgba(79, 209, 193, 0.45);
   --overlay: rgba(16, 19, 21, 0.92);
   --shadow: rgba(0, 0, 0, 0.45);
   --body: "Figtree", "Segoe UI", sans-serif;
@@ -124,7 +123,6 @@
   --rail-button-hover: #154047;
   --rail-button-ink: #ECF4F3;
   --rail-button-border: #1F4C52;
-  --focus: rgba(240, 188, 82, 0.45);
   --overlay: rgba(11, 38, 41, 0.92);
   --shadow: rgba(0, 0, 0, 0.45);
   --body: "Bricolage Grotesque", "Segoe UI", sans-serif;
@@ -173,7 +171,6 @@
   --rail-button-hover: #F7DC70;
   --rail-button-ink: #142019;
   --rail-button-border: #F2D04B;
-  --focus: rgba(20, 67, 43, 0.40);
   --overlay: rgba(244, 245, 239, 0.94);
   --shadow: rgba(20, 32, 25, 0.18);
   --body: "Rubik", "Segoe UI", sans-serif;

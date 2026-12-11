@@ -160,14 +160,15 @@ def test_focus_rings_show_on_the_rail():
     assert re.search(r"\.rail :focus-visible \{[^}]*outline-color: var\(--rail-accent\)", css)
 
 
-def test_only_the_text_box_trades_its_focus_ring_for_a_glow():
+def test_every_control_keeps_the_focus_ring():
+    # The text box used to swap its ring for a glow under 3:1 (review of part 2).
     css = (STATIC / "css" / "base.css").read_text("utf-8")
     no_ring = [
         sel.strip()
         for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
         if "outline: none" in body
     ]
-    assert no_ring == [".field input:focus"]
+    assert no_ring == []
 
 
 def test_the_rails_buttons_take_the_rails_colours():
