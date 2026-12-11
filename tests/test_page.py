@@ -122,3 +122,57 @@ def test_the_footer_has_a_labelled_theme_picker():
         )
     ]
     assert re.findall(r'<option value="([a-z]+)">', picker) == ["graphite", "kit", "pitch"]
+
+
+def test_scrolling_boxes_keep_hidden_labels_inside():
+    # Screen-reader labels are absolutely positioned. A box that scrolls sideways has to be
+    # their containing block, or they stick out past it and the whole page scrolls at 375px.
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    scrollers = [body for body in re.findall(r"\{([^}]*)\}", css) if "overflow-x: auto" in body]
+    assert scrollers
+    for body in scrollers:
+        assert "position: relative" in body, body
+
+
+def test_the_rail_only_uses_rail_colours():
+    # The rail is dark in every theme, Pitch by day included, so a page colour can vanish on it.
+    tokens = (STATIC / "css" / "tokens.css").read_text("utf-8")
+    pitch = tokens[tokens.index('[data-theme="pitch"]') :]
+    page_colours = set(re.findall(r"(--[a-z0-9-]+):", pitch)) - {"--body", "--display"}
+    page_colours = {t for t in page_colours if not t.startswith("--rail")}
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    rail_rules = [
+        (sel.strip(), body)
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+        if re.search(r"\.(tab|rail)\b", sel)
+    ]
+    assert len(rail_rules) >= 8
+    for sel, body in rail_rules:
+        used = set(re.findall(r"var\((--[a-z0-9-]+)\)", body))
+        assert not used & page_colours, (sel, used & page_colours)
+
+
+def test_focus_rings_show_on_the_rail():
+    # The page's ring is --accent-text, which in Pitch by day is the rail's own green.
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    assert re.search(r"\.rail :focus-visible \{[^}]*outline-color: var\(--rail-accent\)", css)
+
+
+def test_only_the_text_box_trades_its_focus_ring_for_a_glow():
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    no_ring = [
+        sel.strip()
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+        if "outline: none" in body
+    ]
+    assert no_ring == [".field input:focus"]
+
+
+def test_the_rails_buttons_take_the_rails_colours():
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    rule = re.search(r"\.rail \.btn \{([^}]*)\}", css)
+    assert rule, "the rail's buttons need their own colours"
+    used = set(re.findall(r"var\((--[a-z-]+)\)", rule.group(1)))
+    assert used == {"--rail-button", "--rail-button-ink", "--rail-button-border"}
+    hover = re.search(r"\.rail \.btn:hover \{([^}]*)\}", css)
+    assert hover and "var(--rail-button-hover)" in hover.group(1)

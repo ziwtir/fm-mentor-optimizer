@@ -12,6 +12,8 @@ import pytest
 THEMES = ("graphite", "kit", "pitch")
 CSS = files("fm_mentor_opt").joinpath("static/css/tokens.css").read_text("utf-8")
 TEXT_PAIRS = [
+    ("rail-button-ink", "rail-button"),
+    ("rail-button-ink", "rail-button-hover"),
     ("text", "bg"),
     ("text", "panel"),
     ("text", "raised"),
@@ -45,6 +47,9 @@ GRAPHIC_PAIRS = [
     ("other-dot", "panel"),
     ("control-border", "panel"),
     ("control-border", "bg"),
+    ("accent-text", "bg"),  # focus rings on the page
+    ("accent-text", "panel"),
+    ("rail-accent", "rail"),  # focus rings on the rail
 ]
 
 
@@ -100,3 +105,9 @@ def test_fonts_ship_with_their_licence_and_fall_back_to_system_fonts():
     for theme in THEMES:
         assert tokens(theme)["body"].endswith('"Segoe UI", sans-serif'), theme
         assert tokens(theme)["display"].endswith('"Segoe UI", sans-serif'), theme
+
+
+def test_the_light_theme_has_the_gold_header_button():
+    # .ux-profile.md: Pitch by day's header is green with white text and a gold button.
+    t = tokens("pitch")
+    assert (t["rail"], t["rail-text"], t.get("rail-button")) == ("#14432B", "#FFFFFF", "#F2D04B")

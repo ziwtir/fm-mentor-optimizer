@@ -25,13 +25,16 @@ main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 
 /* side nav */
 .tablist { display: flex; flex-direction: column; gap: 2px; }
-.tab { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 10px 12px; color: var(--muted); cursor: pointer; min-height: 44px; }
+.tab { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 10px 12px; color: var(--rail-muted); cursor: pointer; min-height: 44px; }
 .tab svg { flex: none; }
 .tab:hover { background: var(--rail-line); color: var(--rail-text); }
 .tab[aria-selected="true"] { background: var(--rail-line); color: var(--rail-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--rail-accent); }
 .tab small { margin-left: auto; font-size: 0.72rem; color: var(--rail-muted); font-weight: 400; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 4px 0; }
 .rail-foot p { margin: 4px 8px 0; font-size: 0.75rem; color: var(--rail-muted); }
+.rail :focus-visible { outline-color: var(--rail-accent); }
+.rail .btn { background: var(--rail-button); color: var(--rail-button-ink); border-color: var(--rail-button-border); }
+.rail .btn:hover { background: var(--rail-button-hover); }
 
 /* buttons */
 .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 10px 16px; font-weight: 600; cursor: pointer; min-height: 44px; }
@@ -111,7 +114,7 @@ main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 .slips { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 
 /* team sheet tables */
-.sheet-wrap { overflow-x: auto; background: var(--panel); border-radius: 10px; }
+.sheet-wrap { position: relative; overflow-x: auto; background: var(--panel); border-radius: 10px; }
 table.sheet { width: 100%; border-collapse: collapse; font-size: 0.875rem; min-width: 700px; }
 .sheet th, .sheet td { padding: 8px 8px; text-align: left; }
 .sheet thead th { color: var(--muted); font-weight: 500; font-size: 0.78rem; padding-top: 12px; }
@@ -244,7 +247,6 @@ footer p { margin: 4px 0; max-width: 100ch; }
 footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
 .theme-pick label { color: var(--soft); font-weight: 600; font-size: 0.875rem; }
 .theme-pick select { background: var(--bg); color: var(--text); border: 1px solid var(--control-border); border-radius: 6px; padding: 8px 12px; min-height: 44px; font-size: 0.875rem; }
-.theme-pick select:focus { border-color: var(--accent-text); outline: none; box-shadow: 0 0 0 3px var(--focus); }
 #drop { position: fixed; inset: 12px; border: 3px dashed var(--accent-text); border-radius: 16px; background: var(--overlay); display: grid; place-items: center; font-family: var(--display); font-size: 2rem; z-index: 30; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; z-index: 40; box-shadow: 0 8px 24px var(--shadow); max-width: 90vw; }
 #toast.error { border-color: var(--bad-border); color: var(--bad-fg); }
