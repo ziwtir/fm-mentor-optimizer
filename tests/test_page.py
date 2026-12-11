@@ -80,3 +80,7 @@ def test_the_script_parses(tmp_path):
 
 def test_the_page_shows_trait_warnings():
     assert "trait_warnings" in SCRIPT
+
+
+def test_the_summary_explains_youngsters_kept_out_by_the_rule():
+    assert "held_out" in SCRIPT

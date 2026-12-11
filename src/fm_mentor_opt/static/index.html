@@ -114,6 +114,7 @@ main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 .tile b { font-family: var(--display); font-stretch: condensed; font-size: 1.65rem; font-weight: 700; line-height: 1.25; }
 .tile .arrow { color: var(--muted); font-weight: 400; }
 .tile b > span { white-space: nowrap; }
+.tile small { display: block; margin-top: 2px; font-size: var(--s-1); color: var(--muted); }
 .notes { background: #2a2416; border: 1px solid #5c4a1e; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; color: #f6e3bd; font-size: var(--s-1); }
 .notes p { margin: 2px 0; }
 
@@ -870,7 +871,7 @@ function renderTiles(r) {
   else if (!r.season_started) gameTime = `<span>Game time</span><b class="mutedtxt" style="font-size:1.2rem">Too early in the season</b>`;
   else gameTime = `<span>Mentees barely playing</span><b class="${barely ? "warn" : "good"}">${barely} of ${mentees.length}</b>`;
   $("tiles").innerHTML = `
-    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow" style="font-size:1rem"> of ${n}</span></b></div>
+    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow" style="font-size:1rem"> of ${n}</span></b>${r.held_out ? `<small class="mutedtxt">${r.held_out} left out to protect their Professionalism or Determination</small>` : ""}</div>
     <div class="tile"><span>Effect on their personality</span><b>${cur ? `<span title="${signed(cur.avg_lift)} on average">${boost(cur.avg_lift).word}</span> <span class="arrow">→</span> ` : ""}<span class="good" title="${signed(rec.avg_lift)} on average">${boost(rec.avg_lift).word}</span></b></div>
     <div class="tile"><span>Keep out of mentoring</span><b class="${r.flagged.length ? "bad" : "good"}">${r.flagged.length ? `${r.flagged.length} player${r.flagged.length === 1 ? "" : "s"}` : "Nobody"}</b></div>
     <div class="tile">${gameTime}</div>`;

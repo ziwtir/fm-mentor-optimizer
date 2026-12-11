@@ -86,3 +86,13 @@ def test_cli_json_output(capsys):
 def test_cli_missing_file(capsys):
     assert main(["analyze", "does_not_exist.json"]) == 1
     assert "Error" in capsys.readouterr().err
+
+
+def test_cli_explains_a_lower_score_from_the_trait_rule(tmp_path, capsys):
+    from test_report_extras import _rule_breaking_setup
+
+    f = tmp_path / "squad.json"
+    f.write_text(_rule_breaking_setup().model_dump_json(), encoding="utf-8")
+    main(["analyze", str(f)])
+    out = capsys.readouterr().out
+    assert "left out to protect their Professionalism or Determination" in out

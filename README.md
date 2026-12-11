@@ -44,7 +44,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run fm-mentor-opt                                  # open the app in its own window
 uv run fm-mentor-opt ui --browser                     # ...or in a normal browser tab
-uv run pytest                                         # 346 tests, no real save file needed
+uv run pytest                                         # 349 tests, no real save file needed
 uv run fm-mentor-opt analyze save.fm                  # same analysis in the terminal
 uv run fm-mentor-opt analyze save.fm --json           # full analysis as JSON
 uv run fm-mentor-opt market save.fm --budget 12m --wage 35k     # find a mentor to sign

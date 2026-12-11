@@ -300,6 +300,10 @@ def build_report(
         "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
         "unplaced": [left_out(a) for a in plan.unassigned_mentees],
+        # youngsters the trait rule leaves out: why a plan can place fewer, or score lower, than now
+        "held_out": sum(
+            1 for a in plan.unassigned_mentees if left_out_reason(a, plan.groups, taken_out)
+        ),
         "prospects": {
             "promote": [prospect_json(x) for x in prospects if x.verdict == "promote"],
             "fine": [prospect_json(x) for x in prospects if x.verdict == "fine"],

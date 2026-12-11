@@ -125,6 +125,10 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     if squad.mentoring_groups:
         current = score_existing(report, [g.member_uids for g in squad.mentoring_groups])
         print(f"\nYour current groups score {current:+.2f}  ->  recommended {plan.score:+.2f}")
+        out = sum(1 for a in plan.unassigned_mentees if why[a.uid])
+        if out:
+            who = "youngster is" if out == 1 else "youngsters are"
+            print(f"  {out} {who} left out to protect their Professionalism or Determination.")
         lookup = report.by_uid()
         for g in squad.mentoring_groups:
             bad = [

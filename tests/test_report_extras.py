@@ -284,3 +284,8 @@ def test_a_remembered_plan_with_no_groups_shows_no_last_visit():
         source="s.fm", game_date=None, saved_at="2026-12-11T18:00:00", groups=[], set_up=0
     )
     assert build_report(squad, remembered=empty)["memory"] is None
+
+
+def test_the_report_counts_youngsters_the_rule_keeps_out():
+    r = build_report(_rule_breaking_setup())
+    assert r["held_out"] == 1  # Daniel Darby's old FM group would drag his Determination down
