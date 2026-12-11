@@ -74,6 +74,7 @@ function render(animate) {
 
   renderTiles(r);
   renderLoans(r);
+  renderPromises(r);
   renderPlan(r);
   renderKeepout(r);
   renderProspects(r);

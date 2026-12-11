@@ -494,4 +494,22 @@ body:is([data-view="home"], [data-view="loans"], [data-view="promises"], [data-v
 .lrow.regular .mbar i { background: var(--accent-text); }
 .mins .num { min-width: 46px; text-align: right; }
 .linkbtn.more { display: inline-block; padding: 12px 0; margin-top: 4px; }
+/* promises */
+.sheet.promises { min-width: 560px; }
+.sheet.promises th[scope="row"] { text-align: left; }
+.sheet.promises .sub { display: block; color: var(--muted); font-size: var(--fs-note); font-weight: 400; }
+.ptime { display: flex; align-items: center; gap: 10px; }
+.pbar { flex: 1 1 120px; min-width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--soft); }
+.pbar.late i { background: var(--warn); }
+.pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.prow-done, .srow { margin: 8px 0; }
+.sheet.promises .nl { display: none; }
+@media (max-width: 640px) {
+  .sheet.promises { min-width: 0; }
+  .sheet.promises thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sheet.promises tr { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .sheet.promises th, .sheet.promises td { display: block; padding: 0; border: 0; }
+  .sheet.promises .nl { display: inline; }
+}
 

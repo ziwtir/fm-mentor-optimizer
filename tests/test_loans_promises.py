@@ -137,3 +137,12 @@ def test_report_names_each_promise():
     r = build_report(squad)
     assert [(p["uid"], p["name"]) for p in r["promises"]] == [(1, "Darby"), (99, None)]
     assert r["loans"] == []
+
+
+def test_report_squad_carries_status_and_contract_end():
+    kid = make_player(1, 21, name="Prieto", squad_status="important_player",
+                      contract_end=date(2033, 6, 30))  # fmt: skip
+    entry = next(
+        p for p in build_report(Squad(club_name="T", players=[kid]))["squad"] if p["uid"] == 1
+    )
+    assert entry["squad_status"] == "important_player" and entry["contract_end"] == "2033-06-30"

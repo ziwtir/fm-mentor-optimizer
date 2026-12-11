@@ -89,6 +89,8 @@ def _player(a: PlayerAudit, leader_minutes: int = 0) -> dict[str, Any]:
         "game_time": p.game_time.model_dump() if p.game_time else None,
         "playing": playing_time(p, leader_minutes),
         "promised_game_time": p.promised_game_time.isoformat() if p.promised_game_time else None,
+        "squad_status": p.squad_status,
+        "contract_end": p.contract_end.isoformat() if p.contract_end else None,
     }
 
 
