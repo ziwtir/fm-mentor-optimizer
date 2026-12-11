@@ -11,7 +11,7 @@ from .arrange import arrange, fm_group_name
 from .audit import INFLUENCE_WEIGHTS, AuditConfig, PlayerAudit, audit_squad, influence_parts
 from .market import MarketResult
 from .models import Player, Squad
-from .plan_memory import RememberedMember, RememberedPlan, plan_changes
+from .plan_memory import RememberedMember, RememberedPlan, plan_changes, plan_moves
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
 from .traits import PROTECTED, risk_text, trait_risks
@@ -135,6 +135,33 @@ def held_back(a: PlayerAudit, groups: list[list[PlayerAudit]]) -> list[str]:
     return [t for t in PROTECTED if t in found]
 
 
+def taken_out_of(squad: Squad, lookup: dict[int, PlayerAudit]) -> dict[int, str]:
+    """Youngsters the trait rule takes out of a group already set up in FM, and why."""
+    out: dict[int, str] = {}
+    for position, g in enumerate(squad.mentoring_groups):
+        known = [lookup[u] for u in g.member_uids if u in lookup]
+        label = fm_group_name(g.label, g.number, position)
+        for r in trait_risks(known, PROTECTED):
+            out.setdefault(
+                r.uid,
+                f"Taken out of {label}: his {r.trait.capitalize()} ({r.own}) is well above "
+                f"the group's ({r.group}).",
+            )
+    return out
+
+
+def left_out_reason(
+    a: PlayerAudit, groups: list[list[PlayerAudit]], taken_out: dict[int, str]
+) -> str | None:
+    """Why the trait rule leaves a youngster out of the plan; None when it isn't the rule."""
+    if a.uid in taken_out:
+        return taken_out[a.uid]
+    held = held_back(a, groups)
+    if held:
+        return f"His {' and '.join(t.capitalize() for t in held)} would slip in every group."
+    return None
+
+
 def build_report(
     squad: Squad,
     max_mentee_age: int = 21,
@@ -206,8 +233,14 @@ def build_report(
                 "value": round(group_value(known), 2) if known else 0.0,
                 "members": [pj(a) for a in known],
                 "missing": len(g.member_uids) - len(known),
+                "slips": [risk_text(r) for r in trait_risks(known, PROTECTED)],
             }
         )
+    taken_out = taken_out_of(squad, lookup)
+
+    def left_out(a: PlayerAudit) -> dict[str, Any]:
+        reason = left_out_reason(a, plan.groups, taken_out)
+        return pj(a) | {"held_back": held_back(a, plan.groups), "reason": reason}
 
     prospects = assess_prospects(squad, report, plan, cfg, max_group_size)
 
@@ -240,7 +273,10 @@ def build_report(
             "game_date": remembered.game_date.isoformat() if remembered.game_date else None,
             "set_up": remembered.set_up,
             "total": len(remembered.groups),
-            "changes": plan_changes(remembered, report),
+            "changes": plan_changes(remembered, report)
+            + plan_moves(
+                remembered, [[(m["uid"], m["name"]) for m in g["members"]] for g in groups]
+            ),
         },
         "counts": {
             "players": len(report.players),
@@ -263,9 +299,7 @@ def build_report(
         },
         "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
-        "unplaced": [
-            pj(a) | {"held_back": held_back(a, plan.groups)} for a in plan.unassigned_mentees
-        ],
+        "unplaced": [left_out(a) for a in plan.unassigned_mentees],
         "prospects": {
             "promote": [prospect_json(x) for x in prospects if x.verdict == "promote"],
             "fine": [prospect_json(x) for x in prospects if x.verdict == "fine"],

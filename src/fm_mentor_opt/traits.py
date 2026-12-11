@@ -39,22 +39,27 @@ def trait_value(p: Player, trait: str) -> int | None:
 
 
 def trait_level(members: Sequence[PlayerAudit], trait: str) -> float | None:
-    """The group's level on a trait, skipping members whose value isn't known."""
-    pairs = [(max(a.influence, 0.05) ** 2, trait_value(a.player, trait)) for a in members]
-    known = [(w, v) for w, v in pairs if v is not None]
-    if not known:
+    """The group's level on a trait, skipping members whose value isn't known.
+
+    None when no mentor's value is known: the level would then come from the youngsters alone.
+    """
+    values = [(a, trait_value(a.player, trait)) for a in members]
+    if not any(v is not None for a, v in values if a.role == "mentor"):
         return None
+    known = [(max(a.influence, 0.05) ** 2, v) for a, v in values if v is not None]
     return sum(w * v for w, v in known) / sum(w for w, _ in known)
 
 
-def trait_risks(members: Sequence[PlayerAudit]) -> list[TraitRisk]:
-    """Each youngster's watched traits that sit 2 or more above the group's level."""
-    levels = {t: trait_level(members, t) for t in WATCHED}
+def trait_risks(
+    members: Sequence[PlayerAudit], traits: tuple[str, ...] = WATCHED
+) -> list[TraitRisk]:
+    """Each youngster's traits (watched ones by default) 2 or more above the group's level."""
+    levels = {t: trait_level(members, t) for t in traits}
     risks = []
     for a in members:
         if a.mentee_priority <= 0:
             continue
-        for trait in WATCHED:
+        for trait in traits:
             own, level = trait_value(a.player, trait), levels[trait]
             if own is None or level is None:
                 continue
@@ -66,7 +71,7 @@ def trait_risks(members: Sequence[PlayerAudit]) -> list[TraitRisk]:
 
 def blocked_count(members: Sequence[PlayerAudit]) -> int:
     """How many youngsters in the group break the rule on Professionalism or Determination."""
-    return len({r.uid for r in trait_risks(members) if r.trait in PROTECTED})
+    return len({r.uid for r in trait_risks(members, PROTECTED)})
 
 
 def risk_text(r: TraitRisk) -> str:

@@ -22,7 +22,7 @@ from .arrange import arrange
 from .audit import AuditConfig, PlayerAudit, audit_squad
 from .market import MAX_AGE, search_market, worth_considering
 from .prospects import action_text, assess_prospects
-from .report import build_report, held_back, market_json
+from .report import build_report, left_out_reason, market_json, taken_out_of
 from .solver import group_value, score_existing, solve
 from .traits import risk_text, trait_risks
 
@@ -88,14 +88,14 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         for a in sorted(g, key=lambda a: (a.role != "mentor", -a.influence)):
             print(_row(a, "Mentor" if a.role == "mentor" else "Mentee"))
 
-    held = {a.uid: held_back(a, plan.groups) for a in plan.unassigned_mentees}
-    no_help = [a.player.name for a in plan.unassigned_mentees if not held[a.uid]]
+    taken_out = taken_out_of(squad, report.by_uid())
+    why = {a.uid: left_out_reason(a, plan.groups, taken_out) for a in plan.unassigned_mentees}
+    no_help = [a.player.name for a in plan.unassigned_mentees if not why[a.uid]]
     if no_help:
         print(f"\n  Not placed (no group would help them): {', '.join(no_help)}")
     for a in plan.unassigned_mentees:
-        if held[a.uid]:
-            traits = " and ".join(t.capitalize() for t in held[a.uid])
-            print(f"  Not placed: {a.player.name}'s {traits} would slip in every group")
+        if why[a.uid]:
+            print(f"  Not placed: {a.player.name}. {why[a.uid]}")
 
     slips = [r for g in plan.groups for r in trait_risks(g)]
     if slips:

@@ -137,8 +137,16 @@ def solve(
 
     kept = keep_value(report, [*(current or []), *(remembered or [])], keep_bonus)
 
+    # A group's value depends only on who is in it, and the search revisits the same groups
+    # many times (the market runs dozens of solves per search): work each one out once.
+    values: dict[frozenset[int], float] = {}
+
     def gv(g: list[PlayerAudit]) -> float:
-        return kept(g) - BLOCK_PENALTY * blocked_count(g)
+        key = frozenset(a.uid for a in g)
+        v = values.get(key)
+        if v is None:
+            v = values[key] = kept(g) - BLOCK_PENALTY * blocked_count(g)
+        return v
 
     limits = (max_group_size, max_mentors_per_group, min_group_size)
     candidates = [
@@ -257,7 +265,11 @@ def _build(
         if not _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size):
             break
 
-    _drop_blocked(groups, pool, spare, min_size)
+    if _drop_blocked(groups, pool, spare, min_size):  # the backstop moved someone: refill
+        for _ in range(500):
+            if not _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size):
+                break
+        _drop_blocked(groups, pool, spare, min_size)
     return Plan(groups=groups, unassigned_mentees=pool, score=plan_score(groups))
 
 
@@ -266,8 +278,10 @@ def _drop_blocked(
     pool: list[PlayerAudit],
     spare: list[PlayerAudit],
     min_size: int,
-) -> None:
-    """Take out any youngster the trait rule forbids; dissolve a group left too small."""
+) -> bool:
+    """Take out any youngster the trait rule forbids; dissolve a group left too small.
+    Returns True when anything changed."""
+    changed = False
     for g in list(groups):
         while True:
             bad = [r.uid for r in trait_risks(g) if r.trait in PROTECTED]
@@ -276,12 +290,15 @@ def _drop_blocked(
             out = next(a for a in g if a.uid == bad[0])
             g.remove(out)  # one at a time: the group's level moves with each change
             pool.append(out)
+            changed = True
         if len(g) < min_size or not any(_is_mentor(a) for a in g):
+            changed = True
             groups.remove(g)
             for a in g:
                 (spare if _is_mentor(a) else pool).append(a)
     pool.sort(key=lambda a: (-a.mentee_priority, a.uid))
     spare.sort(key=lambda a: (-a.quality * a.influence, a.uid))
+    return changed
 
 
 def _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size) -> bool:
@@ -359,4 +376,45 @@ def _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size) -> b
                     bench.remove(b)
                     back.append(a)
                     return True
+
+    # open a new group: a spare mentor with the benched youngsters who'd gain most. Without it,
+    # a group the trait rule forced apart is never rebuilt from other players.
+    best: tuple[float, list[PlayerAudit]] | None = None
+    if min_size >= 2:
+        for m in spare:
+            for others in itertools.combinations(pool, min_size - 1):
+                new = [m, *others]
+                value = gv(new)
+                if value > EPS and (best is None or value > best[0] + EPS):
+                    best = (value, new)
+    if best is not None:
+        groups.append(best[1])
+        spare.remove(best[1][0])
+        for a in best[1][1:]:
+            pool.remove(a)
+        return True
+
+    # hand a group to a spare mentor and build a new group around the mentor it frees: two
+    # changes that each look worse alone, as when the trait rule keeps a youngster from one
+    # mentor but not another
+    if min_size >= 2 and spare and len(pool) >= min_size - 1:
+        around: dict[int, list[PlayerAudit] | None] = {}
+        for g in groups:
+            for a in [x for x in g if _is_mentor(x)]:
+                if a.uid not in around:
+                    starts = [[a, *o] for o in itertools.combinations(pool, min_size - 1)]
+                    good = [h for h in starts if gv(h) > EPS]
+                    around[a.uid] = max(good, key=gv) if good else None
+                new_h = around[a.uid]
+                if new_h is None:
+                    continue
+                for b in spare:
+                    new_g = [b if x is a else x for x in g]
+                    if better([g], [new_g, new_h]):
+                        g[g.index(a)] = b
+                        spare.remove(b)
+                        groups.append(list(new_h))
+                        for y in new_h[1:]:
+                            pool.remove(y)
+                        return True
     return False

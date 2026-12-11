@@ -212,10 +212,14 @@ def _complete_new_groups(results: list[Prospect], plan: Plan) -> None:
     for group in by_mentor.values():
         if len(group) >= 2:
             continue
-        if spare_mentees:
-            group[0].placement.third = spare_mentees.pop(0).player.name
+        r = group[0]
+        # never a youngster the trait rule holds back: he's often why he's unplaced
+        fits = [t for t in spare_mentees if not blocked_count([r.placement.mentor, r.audit, t])]
+        if fits:
+            spare_mentees.remove(fits[0])
+            r.placement.third = fits[0].player.name
         else:
-            group[0].placement.third = "another young player"
+            r.placement.third = "another young player"
 
 
 def action_text(p: Prospect, plan: Plan, refs: Sequence[str]) -> str | None:

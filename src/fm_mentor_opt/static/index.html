@@ -979,13 +979,15 @@ function renderCurrent(r) {
   $("current").innerHTML = r.current_groups.map((g) => {
     const bad = g.members.filter((m) => m.role === "flagged");
     const names = g.members.map((m) => `${m.role === "flagged" ? `<i class="card-icon red" aria-label="Keep out"></i>` : ""}${esc(m.name)}`).join(", ");
+    const slips = g.slips || [];
     const verdict = bad.length
       ? `Contains ${bad.length === 1 ? "a player" : `${bad.length} players`} to keep out.`
-      : g.members.length < 3 ? "Too small to count in game." : "No red flags.";
+      : g.members.length < 3 ? "Too small to count in game."
+      : slips.length ? esc(slips.join(" ")) : "No red flags.";
     return `<div class="cg"><b>${esc(g.label)}</b>: ${names || "nobody readable"}<div class="verdict">${verdict}</div></div>`;
   }).join("");
   $("unplaced-block").hidden = !r.unplaced.length;
-  $("unplaced").textContent = r.unplaced.map((p) => `${p.name} (${p.age})${(p.held_back || []).length ? `: his ${p.held_back.map((t) => t[0].toUpperCase() + t.slice(1)).join(" and ")} would slip in every group` : ""}`).join(". ");
+  $("unplaced").textContent = r.unplaced.map((p) => `${p.name} (${p.age}).${p.reason ? ` ${p.reason}` : ""}`).join(" ");
 }
 
 /* ---------------- squad map ---------------- */

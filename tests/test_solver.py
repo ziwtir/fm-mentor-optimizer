@@ -339,3 +339,39 @@ def test_a_remembered_plan_gives_way_to_a_clearly_better_one():
 def test_a_remembered_player_who_is_now_too_old_is_not_placed():
     report = audit_squad(_aged_squad(), AuditConfig(max_mentee_age=20))
     assert all(100 not in g for g in uids(solve(report, remembered=[[1, 100, 101]])))
+
+
+# Squads where the trait rule kept a youngster from one mentor but not another, and the search
+# never handed a group to the spare mentor to build a new group around the one it freed.
+@pytest.mark.parametrize("seed", [150, 159])
+def test_finds_the_best_legal_plan_when_traits_vary(seed):
+    report = audit_squad(_varied_squad(seed))
+    plan = solve(report)
+    assert sum(group_value(g) for g in plan.groups) == pytest.approx(_best_possible(report))
+
+
+def test_rarely_misses_the_best_legal_plan():
+    """Local search isn't exhaustive, but the trait rule mustn't make it much worse."""
+    misses = 0
+    for seed in range(300):
+        report = audit_squad(_varied_squad(seed))
+        got = sum(group_value(g) for g in solve(report).groups)
+        misses += got < _best_possible(report) - 1e-6
+    assert misses <= 5
+
+
+def test_the_trait_rule_is_worked_out_once_per_group(squad, monkeypatch):
+    """The market runs dozens of solves per search, so the rule must stay cheap."""
+    import fm_mentor_opt.traits as traits
+
+    calls = 0
+    real = traits.trait_value
+
+    def counting(p, trait):
+        nonlocal calls
+        calls += 1
+        return real(p, trait)
+
+    monkeypatch.setattr(traits, "trait_value", counting)
+    solve(audit_squad(squad))
+    assert calls < 20_000

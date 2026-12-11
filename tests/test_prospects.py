@@ -198,3 +198,31 @@ def test_a_prospect_is_not_put_where_his_determination_would_slip():
     assert plan.groups  # the vet and the two first-team kids make a group
     o = found["Driven"].placement
     assert o is None or o.group is None
+
+
+def test_a_new_group_is_never_filled_with_a_youngster_the_rule_holds_back():
+    def vet(uid, age, q, name):
+        return make_player(
+            uid,
+            age,
+            q,
+            name=name,
+            determination=11,
+            squad_status="key_player",
+            leadership=20,
+            years_at_club=8.0,
+        )
+
+    players = [
+        vet(1, 31, 16, "Vet A"),
+        vet(2, 30, 15, "Vet B"),
+        make_player(10, 19, 10, name="FT kid 1", determination=11, potential_ability=150),
+        make_player(11, 19, 10, name="FT kid 2", determination=11, potential_ability=150),
+        make_player(12, 18, 8, name="Driven", determination=18, potential_ability=170),
+    ]
+    squad = Squad(
+        club_name="X", players=players, prospects=[youth(100, 8, name="Prospect", determination=10)]
+    )
+    r = build_report(squad)
+    actions = [x["action"] for x in r["prospects"]["promote"]]
+    assert actions and all("Driven" not in a for a in actions)

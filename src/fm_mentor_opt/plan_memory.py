@@ -64,3 +64,16 @@ def plan_changes(remembered: RememberedPlan, report: AuditReport) -> list[str]:
             elif m.role in ("mentee", "mentor") and now.role != m.role:
                 lines.append(f"{m.name} is no longer a {m.role}.")
     return lines
+
+
+def plan_moves(remembered: RememberedPlan, groups: list[list[tuple[int, str]]]) -> list[str]:
+    """How the plan itself moved since the last visit: who joined it, and how many groups are
+    new or changed (a signing, a sale, or simply a better plan)."""
+    before = {m.uid for g in remembered.groups for m in g}
+    joined = [f"{name} joins the plan." for g in groups for uid, name in g if uid not in before]
+    old = {frozenset(m.uid for m in g) for g in remembered.groups}
+    changed = sum(1 for g in groups if frozenset(uid for uid, _ in g) not in old)
+    if not changed:
+        return joined
+    verb = "group is" if changed == 1 else "groups are"
+    return [*joined, f"{changed} {verb} new or changed since your last visit."]

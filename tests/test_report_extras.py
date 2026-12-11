@@ -10,7 +10,7 @@ from conftest import make_player
 
 from fm_mentor_opt.adapter import load_json
 from fm_mentor_opt.audit import INFLUENCE_WEIGHTS, audit_squad, influence_scores
-from fm_mentor_opt.models import GameTime, Squad
+from fm_mentor_opt.models import GameTime, MentoringGroup, Squad
 from fm_mentor_opt.report import (
     about,
     boost_word,
@@ -214,3 +214,59 @@ def test_a_youngster_left_out_by_the_trait_rule_says_why():
     left = {p["name"]: p for p in r["unplaced"]}
     assert left["Driven"]["held_back"] == ["determination"]
     assert all(p["held_back"] == [] for name, p in left.items() if name != "Driven")
+
+
+def _rule_breaking_setup() -> Squad:
+    def vet(u, a, q, d):
+        return make_player(u, a, q, determination=d, leadership=20, years_at_club=8.0)
+
+    def kid(u, q, d):
+        return make_player(u, 17, q, determination=d)
+
+    return Squad(
+        club_name="X",
+        players=[vet(1, 32, 16, 19), vet(2, 32, 15, 19), vet(3, 26, 15, 12)]
+        + [kid(100, 11, 19), kid(101, 7, 10), kid(102, 6, 16), kid(103, 12, 11)]
+        + [kid(104, 11, 12), kid(105, 6, 14), kid(106, 7, 18)],
+        mentoring_groups=[MentoringGroup(label="", member_uids=[1, 100, 101], number=12)],
+    )
+
+
+def test_a_set_up_group_broken_up_by_the_rule_says_why():
+    r = build_report(_rule_breaking_setup())
+    slips = r["current_groups"][0]["slips"]
+    assert slips and slips[0].startswith("P100's Determination (19) is well above his group's (")
+    left = {p["name"]: p for p in r["unplaced"]}
+    assert left["P100"]["reason"].startswith(
+        "Taken out of Mentoring Group 12: his Determination (19) is well above the group's ("
+    )
+
+
+def test_last_visit_says_who_joined_and_how_many_groups_changed():
+    from fm_mentor_opt.plan_memory import RememberedMember, RememberedPlan
+
+    squad = Squad(
+        club_name="X",
+        players=[
+            make_player(1, 28, 16, leadership=20, years_at_club=8.0),
+            make_player(2, 28, 16, leadership=20, years_at_club=8.0),
+        ]
+        + [make_player(u, 17, 10) for u in (100, 101, 102, 103)],
+    )
+    last = RememberedPlan(
+        source="s.fm",
+        game_date=None,
+        saved_at="2026-12-11T18:00:00",
+        groups=[
+            [RememberedMember(uid=1, name="P1", role="mentor")]
+            + [RememberedMember(uid=u, name=f"P{u}", role="mentee") for u in (100, 101)]
+        ],
+        set_up=0,
+    )
+    changes = build_report(squad, remembered=last)["memory"]["changes"]
+    assert changes[-1] == "1 group is new or changed since your last visit."
+    assert set(changes[:-1]) == {
+        "P2 joins the plan.",
+        "P102 joins the plan.",
+        "P103 joins the plan.",
+    }

@@ -74,3 +74,13 @@ def test_unknown_personality_checks_determination_only():
     assert trait_value(y.player, "ambition") is None
     risks = trait_risks([member(1, mentor=True, influence=0.8), y])
     assert [r.trait for r in risks] == ["determination"]
+
+
+def test_an_unreadable_mentor_gives_no_level():
+    g = [
+        member(1, mentor=True, influence=0.8, personality=False),
+        member(2, professionalism=16),
+        member(3, professionalism=10),
+    ]
+    assert trait_level(g, "professionalism") is None
+    assert trait_risks(g) == []  # Determination is known for all, and level with the mentor's
