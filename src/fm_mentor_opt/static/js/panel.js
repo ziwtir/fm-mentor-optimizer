@@ -18,7 +18,7 @@ function openPlayer(uid, focus = true) {
   const grp = groupOf(uid);
   const kicker = p.youth ? "YOUTH TEAM" : `${(ROLE[p.role] || "").toUpperCase()}${grp ? ` · ${(grp.g.name || "new group").toUpperCase()}` : ""}`;
   $("panel-kicker").textContent = kicker;
-  $("panel-kicker").className = `meta ${p.role === "flagged" ? "bad" : ""}`;
+  $("panel-kicker").className = `kicker${p.role === "flagged" ? " bad" : ""}`;
   $("panel-name").textContent = p.name;
   const years = d.years_at_club != null ? `, ${d.years_at_club < 1 ? "under a year" : `${fmt(d.years_at_club, 0)} year${Math.round(d.years_at_club) === 1 ? "" : "s"}`} at the club` : "";
   $("panel-meta").textContent = `${p.age}, ${UNIT[p.unit]}${d.squad_status ? `, ${STATUS(d.squad_status).toLowerCase()}` : ""}${years}`;

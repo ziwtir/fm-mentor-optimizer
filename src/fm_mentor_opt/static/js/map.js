@@ -8,7 +8,7 @@ function renderMap(r) {
   const t = r.thresholds || { min_mentor_quality: 13, min_mentor_influence: 0.35, toxic_quality: 11, toxic_influence: 0.45 };
   const zone = (x1, y1, x2, y2, cls) => `<rect class="${cls}" x="${x1}" y="${y1}" width="${Math.max(0, x2 - x1)}" height="${Math.max(0, y2 - y1)}"/>`;
   const ticks = [lowQ, 8, 12, 16, 20].filter((v, i, a) => v >= lowQ && a.indexOf(v) === i)
-    .map((v) => `<text class="map-label" x="${L - 10}" y="${y(v) + 4}" text-anchor="end" font-size="12">${v}</text><line class="map-grid" x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke-dasharray="2 4"/>`).join("");
+    .map((v) => `<text class="map-label" x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${v}</text><line class="map-grid" x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke-dasharray="2 4"/>`).join("");
   const dotClass = { mentor: "dot-mentor", flagged: "dot-flagged", mentee: "dot-mentee", other: "dot-other" };
   const order = { other: 0, mentee: 1, mentor: 2, flagged: 3 };
   // Mentors and players to keep out get a name. A label tries beside its dot (near side, then
@@ -36,7 +36,7 @@ function renderMap(r) {
     const rad = p.role === "other" ? 5 : 7;
     const spot = labelAt.get(p.uid);
     const label = spot
-      ? `<text x="${cx + (spot.side === "left" ? -11 : 11)}" y="${spot.ly}" text-anchor="${spot.side === "left" ? "end" : "start"}" class="${p.role === "flagged" ? "map-bad" : "map-name"}" font-size="12" font-weight="600" pointer-events="none">${esc(p.name)}</text>` : "";
+      ? `<text x="${cx + (spot.side === "left" ? -11 : 11)}" y="${spot.ly}" text-anchor="${spot.side === "left" ? "end" : "start"}" class="map-name${p.role === "flagged" ? " bad-name" : ""}" pointer-events="none">${esc(p.name)}</text>` : "";
     const desc = `${p.name}, ${ROLE[p.role]}, personality ${fmt(p.quality)}, say ${Math.round(p.influence * 100)}`;
     return `<g class="mapdot" tabindex="0" role="button" data-uid="${p.uid}" aria-label="${esc(desc)}"><title>${esc(desc)}</title>
       <circle class="hit" cx="${cx}" cy="${cy}" r="12" fill="transparent"/>
@@ -45,13 +45,13 @@ function renderMap(r) {
   $("map").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Squad map: personality against say in the dressing room">
     ${zone(x(t.min_mentor_influence), T, R, y(t.min_mentor_quality), "zone-good")}
     ${zone(x(t.toxic_influence), y(t.toxic_quality), R, B, "zone-bad")}
-    <text class="map-good" x="${x(t.min_mentor_influence) + 10}" y="${T + 18}" font-size="12" font-weight="700">Good mentors</text>
-    <text class="map-bad" x="${x(t.toxic_influence) + 10}" y="${B - 10}" font-size="12" font-weight="700">Big say, bad habits</text>
-    <text class="map-label" x="${L + 10}" y="${B - 10}" font-size="12" font-weight="700">Learners</text>
+    <text class="map-good map-zone" x="${x(t.min_mentor_influence) + 10}" y="${T + 18}">Good mentors</text>
+    <text class="map-bad map-zone" x="${x(t.toxic_influence) + 10}" y="${B - 10}">Big say, bad habits</text>
+    <text class="map-label map-zone" x="${L + 10}" y="${B - 10}">Learners</text>
     ${ticks}
     <line class="map-axis" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/><line class="map-axis" x1="${L}" x2="${L}" y1="${T}" y2="${B}"/>
-    <text class="map-label" x="${L}" y="${B + 24}" font-size="12">Little say</text>
-    <text class="map-label" x="${R}" y="${B + 24}" font-size="12" text-anchor="end">Big say in the dressing room</text>
-    <text class="map-label" x="14" y="${(T + B) / 2}" font-size="12" transform="rotate(-90 14 ${(T + B) / 2})" text-anchor="middle">Personality</text>
+    <text class="map-label" x="${L}" y="${B + 24}">Little say</text>
+    <text class="map-label" x="${R}" y="${B + 24}" text-anchor="end">Big say in the dressing room</text>
+    <text class="map-label" x="14" y="${(T + B) / 2}" transform="rotate(-90 14 ${(T + B) / 2})" text-anchor="middle">Personality</text>
     ${dots}</svg>`;
 }

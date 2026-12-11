@@ -109,7 +109,9 @@ def test_every_linked_file_exists():
 
 def test_the_script_is_split_into_ordered_files():
     srcs = re.findall(r'<script src="js/([a-z]+)\.js" defer></script>', PAGE)
-    assert srcs == ["core", "start", "plan", "map", "squad", "panel", "market", "progress", "app"]
+    assert srcs == [
+        "core", "icons", "start", "plan", "map", "squad", "panel", "market", "progress", "app",
+    ]  # fmt: skip
     assert "<script>" not in PAGE
 
 

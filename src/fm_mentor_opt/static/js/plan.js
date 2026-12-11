@@ -84,13 +84,13 @@ function renderTiles(r) {
   const mentees = r.squad.filter((p) => p.role === "mentee");
   const barely = mentees.filter((p) => p.playing === "barely").length;
   let gameTime;
-  if (!mentees.length) gameTime = `<span>Game time</span><b class="mutedtxt" style="font-size:1.2rem">No mentees to check</b>`;
-  else if (r.extras_pending) gameTime = `<span>Game time</span><b class="mutedtxt" style="font-size:1.2rem">Reading game time…</b>`;
-  else if (!mentees.some((p) => p.game_time)) gameTime = `<span>Game time</span><b class="mutedtxt" style="font-size:1.2rem">Not in this save</b>`;
-  else if (!r.season_started) gameTime = `<span>Game time</span><b class="mutedtxt" style="font-size:1.2rem">Too early in the season</b>`;
+  if (!mentees.length) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">No mentees to check</b>`;
+  else if (r.extras_pending) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Reading game time…</b>`;
+  else if (!mentees.some((p) => p.game_time)) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Not in this save</b>`;
+  else if (!r.season_started) gameTime = `<span>Game time</span><b class="mutedtxt tile-word">Too early in the season</b>`;
   else gameTime = `<span>Mentees barely playing</span><b class="${barely ? "warn" : "good"}">${barely} of ${mentees.length}</b>`;
   $("tiles").innerHTML = `
-    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow" style="font-size:1rem"> of ${n}</span></b>${r.held_out ? `<small class="mutedtxt">${r.held_out} left out to protect their Professionalism or Determination</small>` : ""}</div>
+    <div class="tile"><span>Youngsters in a group</span><b>${cur ? `${cur.mentored} <span class="arrow">→</span> ` : ""}<span class="good">${rec.mentored}</span><span class="arrow of"> of ${n}</span></b>${r.held_out ? `<small class="mutedtxt">${r.held_out} left out to protect their Professionalism or Determination</small>` : ""}</div>
     <div class="tile"><span>Effect on their personality</span><b>${cur ? `<span title="${signed(cur.avg_lift)} on average">${boost(cur.avg_lift).word}</span> <span class="arrow">→</span> ` : ""}<span class="good" title="${signed(rec.avg_lift)} on average">${boost(rec.avg_lift).word}</span></b></div>
     <div class="tile"><span>Keep out of mentoring</span><b class="${r.flagged.length ? "bad" : "good"}">${r.flagged.length ? `${r.flagged.length} player${r.flagged.length === 1 ? "" : "s"}` : "Nobody"}</b></div>
     <div class="tile">${gameTime}</div>`;
@@ -124,7 +124,7 @@ function renderTodo(r) {
   $("slips").hidden = !slips.length;
   $("slip-list").innerHTML = slips.map((w) => `<li>${esc(w.text)}</li>`).join("");
   const left = steps.filter((s) => !s.done).length;
-  $("todo").innerHTML = steps.map((s) => `<li class="${s.done ? "done" : ""}"><span class="box" aria-hidden="true">${s.done ? `<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>` : ""}</span><span><span class="sr">${s.done ? "Done: " : "To do: "}</span>${s.html}</span></li>`).join("")
+  $("todo").innerHTML = steps.map((s) => `<li class="${s.done ? "done" : ""}"><span class="box" aria-hidden="true">${s.done ? icon("check") : ""}</span><span><span class="sr">${s.done ? "Done: " : "To do: "}</span>${s.html}</span></li>`).join("")
     + (left === 0 && steps.length ? `<li><p class="allset">Everything is set up. Reload after your next save to check it stays that way.</p></li>` : "");
 }
 

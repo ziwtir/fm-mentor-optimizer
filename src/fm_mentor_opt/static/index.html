@@ -12,15 +12,15 @@
 <div class="app">
   <nav class="rail" id="rail" aria-label="Mentoring Optimizer" hidden>
     <div class="brand">
-      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="7" cy="8" r="4.5" fill="currentColor"/><circle cx="18" cy="16" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path class="logo-link" d="M10.5 11 15.5 13.5M8 12.5 8.8 16.5" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="brand-mark" data-icon="logo"></span>
       <span>Mentoring<br>Optimizer</span>
     </div>
     <div class="tablist" role="tablist" aria-label="Views" aria-orientation="vertical" id="tablist">
-      <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="14" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="14" cy="14" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Mentoring plan</button>
-      <button class="tab" role="tab" id="tab-map" aria-selected="false" aria-controls="map-view" tabindex="-1"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 2v14h14" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="11" cy="6" r="1.6" fill="currentColor"/><circle cx="14" cy="12" r="1.6" fill="currentColor"/></svg>Squad map</button>
-      <button class="tab" role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view" tabindex="-1"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 14l5-5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Progress<small id="tab-progress-note"></small></button>
-      <button class="tab" role="tab" id="tab-market" aria-selected="false" aria-controls="market-view" tabindex="-1"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12M9 3v12" stroke="currentColor" stroke-width="1.6"/></svg>Sign a mentor</button>
-      <button class="tab" role="tab" id="tab-squad" aria-selected="false" aria-controls="squad-view" tabindex="-1"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 4h12M3 9h12M3 14h12" stroke="currentColor" stroke-width="1.6"/></svg>Whole squad</button>
+      <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="plan-view"><span class="ico" data-icon="plan"></span>Mentoring plan</button>
+      <button class="tab" role="tab" id="tab-map" aria-selected="false" aria-controls="map-view" tabindex="-1"><span class="ico" data-icon="map"></span>Squad map</button>
+      <button class="tab" role="tab" id="tab-progress" aria-selected="false" aria-controls="progress-view" tabindex="-1"><span class="ico" data-icon="progress"></span>Progress<small id="tab-progress-note"></small></button>
+      <button class="tab" role="tab" id="tab-market" aria-selected="false" aria-controls="market-view" tabindex="-1"><span class="ico" data-icon="sign"></span>Sign a mentor</button>
+      <button class="tab" role="tab" id="tab-squad" aria-selected="false" aria-controls="squad-view" tabindex="-1"><span class="ico" data-icon="squad"></span>Whole squad</button>
     </div>
     <div class="rail-foot">
       <button class="btn" id="reload" hidden title="Read the latest version of this save">Reload save</button>
@@ -32,7 +32,7 @@
   <div class="stage">
     <header class="topbar" id="topbar">
       <div class="brand">
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="7" cy="8" r="4.5" fill="currentColor"/><circle cx="18" cy="16" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path class="logo-link" d="M10.5 11 15.5 13.5M8 12.5 8.8 16.5" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span class="brand-mark" data-icon="logo"></span>
         Mentoring Optimizer <small>for Football Manager 27</small>
       </div>
     </header>
@@ -85,7 +85,7 @@
 
       <!-- 2b. Which club? -->
       <section id="club-pick" hidden>
-        <h1 style="font-size:var(--s3)">Which club do you manage?</h1>
+        <h1 class="view-title">Which club do you manage?</h1>
         <p class="lede">“<span id="club-save"></span>” doesn't say clearly which club is yours. This can happen with online saves and with lower-league or custom databases. Find your club and the app will remember it for this save.</p>
         <form class="add-folder" id="club-form">
           <label for="club-query">Club name</label>
@@ -133,7 +133,7 @@
                 </div>
               </section>
               <section aria-labelledby="groups-title">
-                <h2 id="groups-title" style="font-size:1.6rem;margin-bottom:4px">Recommended groups</h2>
+                <h2 id="groups-title" class="view-title" style="margin-bottom:4px">Recommended groups</h2>
                 <p class="plain" style="margin-bottom:12px">Young players pick up the personality of the senior players they’re grouped with. Click a name to see why.</p>
                 <div class="sheet-wrap" id="groups-wrap">
                   <table class="sheet" id="groups"></table>
@@ -177,7 +177,7 @@
               <div id="map"></div>
             </section>
             <aside class="card map-side" aria-label="How to read the map">
-              <h2 style="font-size:1.2rem">Reading the map</h2>
+              <h2 class="card-title">Reading the map</h2>
               <div class="legend">
                 <div><span class="sw-mentor"></span>Mentor in the plan</div>
                 <div><span class="sw-mentee"></span>Young enough to be mentored</div>
@@ -192,14 +192,14 @@
 
         <!-- progress -->
         <div id="progress-view" role="tabpanel" aria-labelledby="tab-progress" hidden>
-          <h2 style="font-size:1.8rem">How mentoring is going</h2>
+          <h2 class="view-title">How mentoring is going</h2>
           <p class="plain" id="prog-sub" style="margin:4px 0 8px"></p>
           <div id="prog-body"></div>
         </div>
 
         <!-- sign a mentor -->
         <div id="market-view" role="tabpanel" aria-labelledby="tab-market" hidden>
-          <h2 style="font-size:1.8rem">Sign a mentor</h2>
+          <h2 class="view-title">Sign a mentor</h2>
           <p class="plain" style="margin:4px 0 14px">Search every club in your save for a senior player whose personality would improve your groups, within your budget.</p>
           <form class="market-form" id="market-form">
             <label>Transfer budget<input id="mk-transfer" inputmode="decimal" autocomplete="off" placeholder="From your save" aria-describedby="mk-money-help"></label>
@@ -215,7 +215,7 @@
 
         <!-- whole squad -->
         <div id="squad-view" role="tabpanel" aria-labelledby="tab-squad" hidden>
-          <h2 style="font-size:1.8rem" id="squad-title">Whole squad</h2>
+          <h2 class="view-title" id="squad-title">Whole squad</h2>
           <p class="plain" style="margin:4px 0 14px">Click a column to sort, or a name for the player’s details.</p>
           <div class="sheet-wrap"><table class="sheet" id="squad"></table></div>
         </div>
@@ -232,8 +232,8 @@
 
 <aside class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="panel-name" hidden>
   <header>
-    <div><p class="meta" id="panel-kicker" style="margin:0;font-weight:700;font-size:0.75rem"></p><h2 id="panel-name"></h2><p class="meta" id="panel-meta"></p></div>
-    <button class="iconbtn" id="panel-close" aria-label="Close player details"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
+    <div><p class="kicker" id="panel-kicker"></p><h2 id="panel-name"></h2><p class="meta" id="panel-meta"></p></div>
+    <button class="iconbtn" id="panel-close" aria-label="Close player details"><span class="ico" data-icon="close"></span></button>
   </header>
   <div id="panel-body"></div>
 </aside>
@@ -241,6 +241,7 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="js/core.js" defer></script>
+<script src="js/icons.js" defer></script>
 <script src="js/start.js" defer></script>
 <script src="js/plan.js" defer></script>
 <script src="js/map.js" defer></script>
