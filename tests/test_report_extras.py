@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from conftest import make_player
+from page_files import SCRIPT
 
 from fm_mentor_opt.adapter import load_json
 from fm_mentor_opt.audit import INFLUENCE_WEIGHTS, audit_squad, influence_scores
@@ -68,8 +69,7 @@ def test_strength_words(level, word):
 
 def test_page_and_python_use_the_same_boost_thresholds():
     # Until the page reads the words from the report, its own copy must not drift.
-    page = resources.files("fm_mentor_opt").joinpath("static/index.html").read_text("utf-8")
-    js = re.findall(r'lift (>=?) (-?\d+)\) return \{ word: "([^"]+)"', page)
+    js = re.findall(r'lift (>=?) (-?\d+)\) return \{ word: "([^"]+)"', SCRIPT)
     assert len(js) == 4
     for op, n, word in js:
         edge = float(n) if op == ">=" else float(n) + 0.001  # strict ">" starts just above

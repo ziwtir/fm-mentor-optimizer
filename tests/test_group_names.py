@@ -10,6 +10,7 @@ renumbered the rest.
 from importlib import resources
 
 import pytest
+from page_files import SCRIPT
 
 from fm_mentor_opt import report as report_module
 from fm_mentor_opt.adapter import load_json
@@ -19,7 +20,6 @@ from fm_mentor_opt.report import build_report, plan_text
 from fm_mentor_opt.solver import Plan
 
 DEMO = str(resources.files("fm_mentor_opt").joinpath("data/demo_squad.json"))
-PAGE = resources.files("fm_mentor_opt").joinpath("static/index.html").read_text("utf-8")
 
 
 def uids(group: dict) -> list[int]:
@@ -116,5 +116,4 @@ def test_the_text_plan_uses_the_same_names():
 
 
 def test_the_page_never_numbers_the_plans_own_groups():
-    script = PAGE[PAGE.index("<script>") : PAGE.rindex("</script>")]
-    assert "Group ${" not in script
+    assert "Group ${" not in SCRIPT

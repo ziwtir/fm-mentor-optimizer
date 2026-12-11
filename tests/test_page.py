@@ -8,15 +8,12 @@ that stops the whole script.
 import re
 import shutil
 import subprocess
-from importlib import resources
 from pathlib import Path
 
 import pytest
+from page_files import PAGE, SCRIPT, STATIC
 
-STATIC = Path(str(resources.files("fm_mentor_opt").joinpath("static")))
-PAGE = resources.files("fm_mentor_opt").joinpath("static/index.html").read_text("utf-8")
-SCRIPT = PAGE[PAGE.index("<script>") + len("<script>") : PAGE.rindex("</script>")]
-IDS = set(re.findall(r'\bid="([^"]+)"', PAGE))
+IDS = set(re.findall(r'\bid="([^"]+)"', PAGE + SCRIPT))
 
 
 def test_every_element_the_script_looks_up_exists():
@@ -108,3 +105,9 @@ def test_every_linked_file_exists():
     assert linked
     for name in linked:
         assert (STATIC / name).is_file(), name
+
+
+def test_the_script_is_split_into_ordered_files():
+    srcs = re.findall(r'<script src="js/([a-z]+)\.js" defer></script>', PAGE)
+    assert srcs == ["core", "start", "plan", "map", "squad", "panel", "market", "progress", "app"]
+    assert "<script>" not in PAGE
