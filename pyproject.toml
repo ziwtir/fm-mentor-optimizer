@@ -28,7 +28,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fm_mentor_opt = ["static/*", "data/*.json"]
+fm_mentor_opt = ["static/*", "static/css/*", "static/js/*", "static/fonts/*/*", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

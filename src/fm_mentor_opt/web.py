@@ -140,6 +140,44 @@ def _asset(name: str) -> bytes:
     return resources.files("fm_mentor_opt").joinpath(name).read_bytes()
 
 
+# The page's own files, by extension. Only these types, and only from these folders, are served.
+STATIC_TYPES: dict[str, str] = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".ttf": "font/ttf",
+    ".txt": "text/plain; charset=utf-8",
+}
+STATIC_FOLDERS = ("css", "js", "fonts")
+
+
+def static_file(url_path: str, root) -> tuple[bytes, str] | None:
+    """A style, script or font file of the page, or None for anything else.
+
+    `root` is the package's `static` folder (a Path or an importlib Traversable). Paths with `..`,
+    `%`, `?`, backslashes or empty segments are refused rather than cleaned up: no packaged file
+    name needs any of them.
+    """
+    if not url_path.startswith("/") or any(c in url_path for c in "%?#\\"):
+        return None
+    parts = url_path[1:].split("/")
+    if len(parts) < 2 or parts[0] not in STATIC_FOLDERS:
+        return None
+    if any(p in ("", ".", "..") for p in parts):
+        return None
+    kind = (
+        STATIC_TYPES.get("." + parts[-1].rsplit(".", 1)[-1].lower()) if "." in parts[-1] else None
+    )
+    if kind is None:
+        return None
+    target = root
+    for p in parts:
+        target = target.joinpath(p)
+    try:
+        return target.read_bytes(), kind
+    except (OSError, ValueError):
+        return None  # missing, or a folder
+
+
 def read_save_copy(src: Path, club_uid: int | None = None) -> Squad:
     """Read from a temporary copy so a save FM is writing to is never touched or locked."""
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
@@ -410,6 +448,9 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if self.path == "/api/extras":  # is game time still being read?
                 with state.lock:
                     return self._json({"pending": state.extras_pending, "load_id": state.load_id})
+            found = static_file(self.path, resources.files("fm_mentor_opt").joinpath("static"))
+            if found is not None:
+                return self._send(200, *found)
             self._error("Not found", HTTPStatus.NOT_FOUND)
 
         def _saves(self) -> None:

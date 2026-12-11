@@ -10,7 +10,7 @@ import pytest
 from test_load_save import fake_player
 
 from fm_mentor_opt.adapter import build_notes, find_saves
-from fm_mentor_opt.web import create_server
+from fm_mentor_opt.web import create_server, static_file
 
 
 @pytest.fixture
@@ -151,3 +151,52 @@ def test_a_damaged_plan_file_still_shows_the_plan(app):
     again = json.loads(call(base + "/api/open", {"path": str(save)})[1])
     assert again["memory"] is None
     assert [g["members"] for g in again["groups"]] == [g["members"] for g in first["groups"]]
+
+
+def _static_root(tmp_path):
+    files = {
+        "css/a.css": "x{}",
+        "js/b.js": "let b",
+        "fonts/f/F.ttf": "ttf",
+        "fonts/f/OFL.txt": "ofl",
+        "index.html": "<p>",
+        "secret.json": "{}",
+    }
+    for rel, body in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(body)
+    return tmp_path
+
+
+def test_static_files_are_served_with_their_types(tmp_path):
+    root = _static_root(tmp_path)
+    assert static_file("/css/a.css", root) == (b"x{}", "text/css; charset=utf-8")
+    assert static_file("/js/b.js", root)[1] == "text/javascript; charset=utf-8"
+    assert static_file("/fonts/f/F.ttf", root)[1] == "font/ttf"
+    assert static_file("/fonts/f/OFL.txt", root)[1] == "text/plain; charset=utf-8"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/css/../secret.json",
+        "/css/%2e%2e/secret.json",
+        "/js/..%2fsecret.json",
+        "/js\\..\\secret.json",
+        "/secret.json",
+        "/index.html",
+        "/css//a.css",
+        "/css/missing.css",
+        "/css/a.css.bak",
+        "/data/demo_squad.json",
+        "/fonts/f/F.ttf?x=1",
+        "/fonts/../../web.py",
+    ],
+)
+def test_nothing_else_is_served(tmp_path, path):
+    assert static_file(path, _static_root(tmp_path)) is None
+
+
+def test_the_server_sends_404_for_unknown_files(base_url):
+    status, _ = call(base_url + "/css/nope.css")  # no body: a GET
+    assert status == 404
