@@ -22,8 +22,9 @@ from .arrange import arrange
 from .audit import AuditConfig, PlayerAudit, audit_squad
 from .market import MAX_AGE, search_market, worth_considering
 from .prospects import action_text, assess_prospects
-from .report import build_report, market_json
+from .report import build_report, held_back, market_json
 from .solver import group_value, score_existing, solve
+from .traits import risk_text, trait_risks
 
 
 def _row(a: PlayerAudit, tag: str) -> str:
@@ -87,9 +88,20 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         for a in sorted(g, key=lambda a: (a.role != "mentor", -a.influence)):
             print(_row(a, "Mentor" if a.role == "mentor" else "Mentee"))
 
-    if plan.unassigned_mentees:
-        names = ", ".join(a.player.name for a in plan.unassigned_mentees)
-        print(f"\n  Not placed (no group would help them): {names}")
+    held = {a.uid: held_back(a, plan.groups) for a in plan.unassigned_mentees}
+    no_help = [a.player.name for a in plan.unassigned_mentees if not held[a.uid]]
+    if no_help:
+        print(f"\n  Not placed (no group would help them): {', '.join(no_help)}")
+    for a in plan.unassigned_mentees:
+        if held[a.uid]:
+            traits = " and ".join(t.capitalize() for t in held[a.uid])
+            print(f"  Not placed: {a.player.name}'s {traits} would slip in every group")
+
+    slips = [r for g in plan.groups for r in trait_risks(g)]
+    if slips:
+        print("\n[!] May slip")
+        for r in slips:
+            print(f"    {risk_text(r)}")
 
     prospects = assess_prospects(squad, report, plan, cfg, args.max_group_size)
     if prospects:

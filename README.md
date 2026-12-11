@@ -80,6 +80,8 @@ Only first-team players go into groups: youth and reserve teams and players out 
 
 and keeps the best plan. Results are deterministic.
 
+**Traits that may slip.** On a single trait, a group's level is worked out the same way as its personality level. A youngster whose Professionalism, Determination or Ambition is 2 or more above his group's level gets a warning, because that trait may slip ("Theo Marin's Ambition (18) is well above his group's (15), so it may slip."). The solver never places a youngster where his Professionalism or Determination would be: those two matter most, so it would rather move him or leave him out.
+
 ## Assumptions and limitations
 
 - **SI does not publish the mentoring formula.** The weights above are this project's model, based on community testing (influential, older players pass on more; large groups dilute the effect). They are all in `AuditConfig` so you can change them.

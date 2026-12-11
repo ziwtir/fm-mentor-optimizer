@@ -76,3 +76,7 @@ def test_the_script_parses(tmp_path):
     script.write_text(SCRIPT, encoding="utf-8")
     result = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_the_page_shows_trait_warnings():
+    assert "trait_warnings" in SCRIPT

@@ -173,3 +173,44 @@ def test_errors_from_the_app_carry_a_report(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_report_lists_trait_warnings():
+    squad = Squad(
+        club_name="X",
+        players=[
+            make_player(1, 28, 15, leadership=20, years_at_club=8.0),
+            make_player(100, 17, 9, name="Keen"),
+            make_player(101, 17, 9),
+        ],
+    )
+    keen = squad.players[1]
+    squad.players[1] = keen.model_copy(
+        update={"personality": keen.personality.model_copy(update={"ambition": 19})}
+    )
+    r = build_report(squad)
+    w = r["trait_warnings"]
+    assert [x["name"] for x in w] == ["Keen"] and w[0]["trait"] == "ambition"
+    assert (
+        w[0]["text"]
+        == f"Keen's Ambition (19) is well above his group's ({w[0]['group']}), so it may slip."
+    )
+    keen_row = next(m for g in r["groups"] for m in g["members"] if m["name"] == "Keen")
+    assert keen_row["risks"] == ["ambition"]
+    assert "Ambition may slip" in plan_text(r)
+
+
+def test_a_youngster_left_out_by_the_trait_rule_says_why():
+    squad = Squad(
+        club_name="X",
+        players=[
+            make_player(1, 28, 16, determination=11, leadership=20, years_at_club=8.0),
+            make_player(100, 17, 6, determination=17, name="Driven"),
+            make_player(101, 17, 10),
+            make_player(102, 17, 10),
+        ],
+    )
+    r = build_report(squad)
+    left = {p["name"]: p for p in r["unplaced"]}
+    assert left["Driven"]["held_back"] == ["determination"]
+    assert all(p["held_back"] == [] for name, p in left.items() if name != "Driven")

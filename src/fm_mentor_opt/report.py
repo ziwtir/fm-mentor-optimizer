@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Any
 
 from . import __version__
@@ -12,6 +12,7 @@ from .market import MarketResult
 from .models import Player, Squad
 from .prospects import action_text, assess_prospects
 from .solver import group_signal, group_value, score_existing, solve
+from .traits import PROTECTED, risk_text, trait_risks
 
 UNIT_NAMES = {"GK": "Goalkeeper", "DEF": "Defender", "MID": "Midfielder", "ATT": "Attacker"}
 MIN_SEASON_MINUTES = 450  # before the busiest player has 5 full games, it's too early to judge
@@ -119,6 +120,19 @@ def coverage(groups: list[list[PlayerAudit]]) -> dict[str, Any]:
     }
 
 
+def held_back(a: PlayerAudit, groups: list[list[PlayerAudit]]) -> list[str]:
+    """Professionalism or Determination that would slip in every planned group, so he's left out."""
+    if not groups:
+        return []
+    found: set[str] = set()
+    for g in groups:
+        traits = {r.trait for r in trait_risks([*g, a]) if r.uid == a.uid and r.trait in PROTECTED}
+        if not traits:
+            return []  # one group would take him: the trait rule isn't why he's out
+        found |= traits
+    return [t for t in PROTECTED if t in found]
+
+
 def build_report(
     squad: Squad,
     max_mentee_age: int = 21,
@@ -142,8 +156,11 @@ def build_report(
     together = {u: set(g) for g in current_uids for u in g}
 
     groups = []
+    warnings = []
     for gi, g in enumerate(plan.groups):
         signal = group_signal(g)
+        risks = trait_risks(g)
+        warnings += [asdict(r) | {"text": risk_text(r)} for r in risks]
         uids = {a.uid for a in g}
         members = sorted(
             g,
@@ -167,6 +184,7 @@ def build_report(
                         "lift": None if a.role == "mentor" else round(signal - a.quality, 2),
                         "boost": None if a.role == "mentor" else boost_word(signal - a.quality),
                         "stays": bool(together.get(a.uid, set()) & (uids - {a.uid})),
+                        "risks": [r.trait for r in risks if r.uid == a.uid],
                     }
                     for a in members
                 ],
@@ -211,6 +229,7 @@ def build_report(
             "max_group_size": max_group_size,
         },
         "left_out": squad.left_out,
+        "trait_warnings": warnings,
         "counts": {
             "players": len(report.players),
             "mentors": len(report.with_role("mentor")),
@@ -232,7 +251,9 @@ def build_report(
         },
         "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
-        "unplaced": [pj(a) for a in plan.unassigned_mentees],
+        "unplaced": [
+            pj(a) | {"held_back": held_back(a, plan.groups)} for a in plan.unassigned_mentees
+        ],
         "prospects": {
             "promote": [prospect_json(x) for x in prospects if x.verdict == "promote"],
             "fine": [prospect_json(x) for x in prospects if x.verdict == "fine"],
@@ -284,7 +305,8 @@ def plan_text(r: dict[str, Any]) -> str:
             if m["role"] == "mentor":
                 lines.append(f"  Mentor  {who}, personality {m['quality']:.1f}")
             else:
-                lines.append(f"  Mentee  {who}, {m['boost'].lower()}")
+                slips = "".join(f", {t.capitalize()} may slip" for t in m.get("risks", []))
+                lines.append(f"  Mentee  {who}, {m['boost'].lower()}{slips}")
         lines.append("")
     if r["flagged"]:
         names = ", ".join(f["name"] for f in r["flagged"])

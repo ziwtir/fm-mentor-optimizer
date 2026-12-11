@@ -134,6 +134,8 @@ main { flex: 1; padding: 24px 32px 40px; max-width: 1460px; width: 100%; }
 .todo li.done .box { background: var(--mint); border-color: var(--mint); }
 .todo li.done b { font-weight: 600; }
 .allset { color: var(--mint); font-weight: 600; margin: 0; }
+.slips-head { margin: 14px 0 4px; color: var(--amber); }
+.slips { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 
 /* team sheet tables */
 .sheet-wrap { overflow-x: auto; background: var(--panel); border-radius: 10px; }
@@ -404,6 +406,10 @@ footer p { margin: 4px 0; max-width: 100ch; }
                 <h2>To do in FM</h2>
                 <p class="sub" id="todo-sub">Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.</p>
                 <ol class="todo" id="todo"></ol>
+                <div id="slips" hidden>
+                  <h3 class="slips-head">Heads up</h3>
+                  <ul class="slips" id="slip-list"></ul>
+                </div>
               </section>
               <section aria-labelledby="groups-title">
                 <h2 id="groups-title" style="font-size:1.6rem;margin-bottom:4px">Recommended groups</h2>
@@ -429,7 +435,7 @@ footer p { margin: 4px 0; max-width: 100ch; }
               </section>
               <section class="card" id="unplaced-block">
                 <h2>Left out</h2>
-                <p class="sub">Young players no group would improve, usually because their personality is already as good as the mentors on offer.</p>
+                <p class="sub">Young players no group would improve, usually because their personality is already as good as the mentors on offer, or who’d lose Professionalism or Determination in every group.</p>
                 <p class="plain" id="unplaced"></p>
               </section>
               <section class="card" id="current-block">
@@ -886,6 +892,9 @@ function renderTodo(r) {
   $("todo-sub").textContent = r.groups_read === false
     ? "Your current groups couldn't be read from this save, so these steps can't tick themselves off. Set the groups up as listed."
     : "Worked out from the groups in your save. Reload after saving in FM and finished steps tick themselves off.";
+  const slips = r.trait_warnings || [];
+  $("slips").hidden = !slips.length;
+  $("slip-list").innerHTML = slips.map((w) => `<li>${esc(w.text)}</li>`).join("");
   const left = steps.filter((s) => !s.done).length;
   $("todo").innerHTML = steps.map((s) => `<li class="${s.done ? "done" : ""}"><span class="box" aria-hidden="true">${s.done ? `<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3" fill="none" stroke="#0a1119" stroke-width="2"/></svg>` : ""}</span><span><span class="sr">${s.done ? "Done: " : "To do: "}</span>${s.html}</span></li>`).join("")
     + (left === 0 && steps.length ? `<li><p class="allset">Everything is set up. Reload after your next save to check it stays that way.</p></li>` : "");
@@ -968,7 +977,7 @@ function renderCurrent(r) {
     return `<div class="cg"><b>${esc(g.label)}</b>: ${names || "nobody readable"}<div class="verdict">${verdict}</div></div>`;
   }).join("");
   $("unplaced-block").hidden = !r.unplaced.length;
-  $("unplaced").textContent = r.unplaced.map((p) => `${p.name} (${p.age})`).join(", ");
+  $("unplaced").textContent = r.unplaced.map((p) => `${p.name} (${p.age})${(p.held_back || []).length ? `: his ${p.held_back.map((t) => t[0].toUpperCase() + t.slice(1)).join(" and ")} would slip in every group` : ""}`).join(". ");
 }
 
 /* ---------------- squad map ---------------- */
@@ -1109,6 +1118,8 @@ function openPlayer(uid, focus = true) {
   const flags = (p.flags || []).map(plainFlag);
   if (p.role === "flagged") parts.push(`<div class="callout bad"><b>Keep him out of every group.</b> ${esc(flags.join(". "))}. With this much say, youngsters copy his habits.</div>`);
   else if (flags.length && p.role === "mentee") parts.push(`<div class="callout warn">${esc(flags.join(". "))}.</div>`);
+  const slips = (report.trait_warnings || []).filter((w) => w.uid === uid);
+  if (slips.length) parts.push(`<div class="callout warn">${slips.map((w) => esc(w.text)).join(" ")}</div>`);
 
   if (d.personality) {
     const row = (k) => {
