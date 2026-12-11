@@ -23,11 +23,13 @@ from typing import Any
 
 from .models import (
     GameTime,
+    Loan,
     Market,
     MarketPlayer,
     MentoringGroup,
     Personality,
     Player,
+    Promise,
     Squad,
     fm_group_name,
 )
@@ -166,7 +168,17 @@ def _kind(row: Any) -> str:
     return str(getattr(kind, "value", kind) or "").lower()
 
 
-def read_game_time(career_save: Any, club_uid: int, first_team: int | None) -> dict[int, GameTime]:
+def season_rows(career_save: Any) -> list[Any]:
+    """Every season-statistics row in the save, or none. Never raises."""
+    try:
+        return list(career_save.player_season_stats())
+    except Exception:  # noqa: BLE001 - unsupported build or no statistics yet
+        return []
+
+
+def read_game_time(
+    career_save: Any, club_uid: int, first_team: int | None, rows: list[Any] | None = None
+) -> dict[int, GameTime]:
     """Each player's matches for your club this season, by uid.
 
     fmsave gives one row per competition type per team. The "overall" row is the season
@@ -174,10 +186,8 @@ def read_game_time(career_save: Any, club_uid: int, first_team: int | None) -> d
     added up instead. First-team matches count fully, the club's other teams (U21, U18,
     reserves) go into other_minutes. Never raises: no statistics just means no game time.
     """
-    try:
-        rows = list(career_save.player_season_stats())
-    except Exception:  # noqa: BLE001 - unsupported build or no statistics yet
-        return {}
+    if rows is None:
+        rows = season_rows(career_save)
     teams: dict[tuple[int, Any], dict[str, list[Any]]] = defaultdict(lambda: defaultdict(list))
     for r in rows:
         uid = getattr(r, "player_uid", None)
@@ -227,6 +237,100 @@ def read_playing_time_promises(career_save: Any, club_uid: int) -> dict[int, dat
         if getattr(r, "club_uid", club_uid) != club_uid or getattr(r, "player_uid", None) is None:
             continue
         out[r.player_uid] = _as_date(getattr(r, "deadline", None))
+    return out
+
+
+PROMISE_KINDS = {"PLAYING_TIME": "playing_time", "PREFERRED_POSITION_AND_ROLE": "position_and_role"}
+PROMISE_CODES = {1: "playing_time", 208: "position_and_role"}
+
+
+def read_promises(career_save: Any, club_uid: int) -> list[Promise]:
+    """Every promise you made, of any kind. A kind fmsave doesn't name keeps its raw code.
+
+    fmsave marks these fields unconfirmed, so they're shown, never used by the plan. Never raises.
+    """
+    try:
+        rows = list(career_save.player_promises())
+    except Exception:  # noqa: BLE001 - unsupported build, or no managed club to read them for
+        return []
+    out = []
+    for r in rows:
+        uid = getattr(r, "player_uid", None)
+        if uid is None or getattr(r, "club_uid", club_uid) != club_uid:
+            continue
+        kind = getattr(r, "kind", None)
+        raw = getattr(kind, "raw", None)
+        label = getattr(getattr(kind, "label", None), "name", None)
+        name = PROMISE_KINDS.get(label) or PROMISE_CODES.get(raw) or "unnamed"
+        role = getattr(r, "role", None)
+        out.append(
+            Promise(
+                uid=uid,
+                kind=name,
+                kind_code=raw if isinstance(raw, int) else None,
+                made_on=_as_date(getattr(r, "made_on", None)),
+                deadline=_as_date(getattr(r, "deadline", None)),
+                role=role if isinstance(role, str) else None,
+            )
+        )
+    return out
+
+
+def _season_totals(rows: list[Any]) -> tuple[int, int, int, float | None]:
+    """Starts, sub appearances, minutes and rating from one player's rows at one club."""
+    by_kind: dict[str, list[Any]] = defaultdict(list)
+    for r in rows:
+        by_kind[_kind(r)].append(r)
+    chosen = by_kind.get("overall") or [r for k in SEASON_KINDS for r in by_kind.get(k, [])]
+    ratings = [getattr(r, "average_rating", None) for r in by_kind.get("overall", [])]
+    return (
+        sum(int(getattr(r, "starts", 0) or 0) for r in chosen),
+        sum(int(getattr(r, "substitute_appearances", 0) or 0) for r in chosen),
+        sum(int(getattr(r, "minutes", 0) or 0) for r in chosen),
+        next((round(x, 2) for x in ratings if x is not None), None),
+    )
+
+
+def read_loans(career_save: Any, club_uid: int, rows: list[Any]) -> list[Loan]:
+    """Your players out on loan, with this season's games at the loan club. Never raises."""
+    try:
+        table = career_save.players()
+        try:
+            loaned = list(table.where(loan_parent_club_uid=club_uid))
+        except Exception:  # noqa: BLE001 - this field can't be filtered on: look at everyone
+            loaned = [p for p in career_save.players() if is_loaned_out(p, club_uid)]
+    except Exception:  # noqa: BLE001 - unsupported build
+        return []
+    by_player: dict[tuple[int, Any], list[Any]] = defaultdict(list)
+    wanted = {p.uid for p in loaned}
+    for r in rows:
+        uid = getattr(r, "player_uid", None)
+        if uid in wanted:
+            by_player[(uid, getattr(r, "club_uid", None))].append(r)
+    out = []
+    for p in loaned:
+        if not is_loaned_out(p, club_uid):
+            continue
+        starts, subs, minutes, rating = _season_totals(
+            by_player.get((p.uid, getattr(p, "club_uid", None)), [])
+        )
+        ability = getattr(p, "ability", None)
+        potential = getattr(ability, "potential", None)
+        out.append(
+            Loan(
+                uid=p.uid,
+                name=p.name or getattr(p, "common_name", None) or f"Player {p.uid}",
+                age=getattr(p, "age", None),
+                club=getattr(p, "club_name", None),
+                start=_as_date(getattr(p, "loan_start", None)),
+                end=_as_date(getattr(p, "loan_end", None)),
+                starts=starts,
+                sub_apps=subs,
+                minutes=minutes,
+                rating=rating,
+                potential=potential if isinstance(potential, int) else None,
+            )
+        )
     return out
 
 
@@ -456,11 +560,14 @@ class SaveLoad:
 
 
 def with_season_extras(career_save: Any, squad: Squad) -> Squad:
-    """Add this season's game time and playing-time promises to an already read squad."""
+    """Add this season's game time, promises and loans to an already read squad."""
     if squad.club_uid is None:
         return squad
-    game_time = read_game_time(career_save, squad.club_uid, squad.team_id)
+    rows = season_rows(career_save)
+    game_time = read_game_time(career_save, squad.club_uid, squad.team_id, rows)
     promises = read_playing_time_promises(career_save, squad.club_uid)
+    loans = read_loans(career_save, squad.club_uid, rows)
+    all_promises = read_promises(career_save, squad.club_uid)
 
     def add(p: Player) -> Player:
         return p.model_copy(
@@ -475,6 +582,8 @@ def with_season_extras(career_save: Any, squad: Squad) -> Squad:
         update={
             "players": [add(p) for p in squad.players],
             "prospects": [add(p) for p in squad.prospects],
+            "loans": loans,
+            "promises": all_promises,
         }
     )
 
@@ -744,6 +853,7 @@ def _to_player(
         leadership=min(20, max(1, getattr(attrs, "leadership", 10) or 10)),
         reputation=getattr(p.reputation, "current", 0) or 0,
         squad_status=_squad_status(p),
+        contract_end=_as_date(getattr(getattr(p, "contract", None), "end", None)),
         years_at_club=years,
         personality=_personality(p.personality),
         morale=_morale(p),

@@ -264,6 +264,8 @@ def build_report(
             "potential_ability": x.player.potential_ability,
         }
 
+    promise_names = {p.uid: p.name for p in [*squad.players, *squad.prospects]}
+    promise_names |= {x.uid: x.name for x in squad.loans if x.uid not in promise_names}
     return {
         "club": squad.club_name,
         "notes": squad.notes,
@@ -273,6 +275,10 @@ def build_report(
             "max_group_size": max_group_size,
         },
         "left_out": squad.left_out,
+        "loans": [x.model_dump(mode="json") for x in squad.loans],
+        "promises": [
+            x.model_dump(mode="json") | {"name": promise_names.get(x.uid)} for x in squad.promises
+        ],
         "trait_warnings": warnings,
         "memory": None
         if remembered is None or not remembered.groups  # nothing to compare against

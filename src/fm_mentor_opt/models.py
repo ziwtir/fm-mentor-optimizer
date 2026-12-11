@@ -47,6 +47,7 @@ class Player(BaseModel):
     leadership: int = Field(10, ge=1, le=20)
     reputation: int = 0
     squad_status: str | None = None  # e.g. "key_player", "breakthrough_prospect"
+    contract_end: date | None = None  # when his contract with your club runs out
     years_at_club: float | None = None
     personality: Personality | None = None  # None when the save could not be decoded
     morale: str | None = None  # FM's morale label, e.g. "very_good"; None when not in the save
@@ -67,6 +68,34 @@ def fm_group_name(label: str | None, number: int | None, position: int) -> str:
     return f"Mentoring Group {number if number is not None else position + 1}"
 
 
+class Loan(BaseModel):
+    """One of your players out on loan, with this season's games at the loan club."""
+
+    uid: int
+    name: str
+    age: int | None = None
+    club: str | None = None  # the loan club
+    start: date | None = None
+    end: date | None = None
+    starts: int = 0
+    sub_apps: int = 0
+    minutes: int = 0
+    rating: float | None = None
+    potential: int | None = None
+
+
+class Promise(BaseModel):
+    """A promise you made to a player. FM doesn't store whether it was kept."""
+
+    uid: int
+    # "playing_time", "position_and_role", or "unnamed" (a code fmsave doesn't name)
+    kind: str
+    kind_code: int | None = None
+    made_on: date | None = None
+    deadline: date | None = None
+    role: str | None = None
+
+
 class Squad(BaseModel):
     club_name: str
     players: list[Player]
@@ -83,6 +112,8 @@ class Squad(BaseModel):
     # False when the save reader couldn't give the current mentoring groups (it reads them
     # only for a club it can confirm, which fails in some online saves). The plan still works.
     groups_read: bool = True
+    loans: list[Loan] = Field(default_factory=list)  # your players out on loan (season extras)
+    promises: list[Promise] = Field(default_factory=list)  # every promise you made (season extras)
 
     def by_uid(self) -> dict[int, Player]:
         return {p.uid: p for p in self.players}
