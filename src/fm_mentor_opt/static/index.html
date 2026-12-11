@@ -257,9 +257,18 @@
 
 <aside class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="panel-name" hidden>
   <header>
-    <div><p class="kicker" id="panel-kicker"></p><h2 id="panel-name"></h2><p class="meta" id="panel-meta"></p></div>
-    <button class="iconbtn" id="panel-close" aria-label="Close player details"><span class="ico" data-icon="close"></span></button>
+    <div class="panel-nav" id="panel-nav">
+      <button class="iconbtn framed" id="panel-prev" type="button" aria-label="Previous player in the plan"><span class="ico" data-icon="chevron-left"></span></button>
+      <button class="iconbtn framed" id="panel-next" type="button" aria-label="Next player in the plan"><span class="ico" data-icon="chevron-right"></span></button>
+      <span class="mutedtxt" id="panel-count"></span>
+    </div>
+    <button class="iconbtn framed" id="panel-close" type="button" aria-label="Close player details"><span class="ico" data-icon="close"></span></button>
   </header>
+  <div class="panel-id">
+    <p class="kicker" id="panel-kicker"></p>
+    <h2 id="panel-name" tabindex="-1"></h2>
+    <p class="meta" id="panel-meta"></p>
+  </div>
   <div id="panel-body"></div>
 </aside>
 <div id="drop" hidden>Drop to read this save</div>
