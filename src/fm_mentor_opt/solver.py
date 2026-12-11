@@ -8,7 +8,10 @@ A mentee gains   priority * (signal - own quality)   (x1.1 if a mentor plays in 
 A group's value is the sum of its mentees' gains; the plan's score is the sum over groups.
 
 Constraints: each group has 3..max_group_size players (FM27 allows exactly 3), with
-1..max_mentors_per_group mentors; nobody is in two groups; flagged players are never placed.
+1..max_mentors_per_group mentors; nobody is in two groups; flagged players are never placed;
+and no youngster is placed 2 or more above his group on Professionalism or Determination,
+where those traits may slip (see traits.py). Every group value the search uses carries a large
+penalty for each such youngster, and any that slips through is taken out at the end.
 
 Search
 ------
@@ -33,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .audit import AuditReport, PlayerAudit
+from .traits import PROTECTED, blocked_count, trait_risks
 
 EPS = 1e-9
 
@@ -95,6 +99,9 @@ GroupValue = Callable[[list[PlayerAudit]], float]
 # change its mind once you had.
 KEEP_BONUS = 1.0
 
+# Far more than any plan's value, so the search never trades the trait rule for a better score.
+BLOCK_PENALTY = 1000.0
+
 
 def keep_value(report: AuditReport, current: list[list[int]] | None, bonus: float) -> GroupValue:
     """group_value plus a bonus for each youngster in a group kept exactly as in the save."""
@@ -126,7 +133,11 @@ def solve(
     if not mentors or not mentees or len(mentors) + len(mentees) < min_group_size:
         return empty
 
-    gv = keep_value(report, current, keep_bonus)
+    kept = keep_value(report, current, keep_bonus)
+
+    def gv(g: list[PlayerAudit]) -> float:
+        return kept(g) - BLOCK_PENALTY * blocked_count(g)
+
     limits = (max_group_size, max_mentors_per_group, min_group_size)
     candidates = [
         _build([[m] for m in mentors[:k]], mentors, mentees, gv, *limits)
@@ -243,7 +254,31 @@ def _build(
         if not _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size):
             break
 
+    _drop_blocked(groups, pool, spare, min_size)
     return Plan(groups=groups, unassigned_mentees=pool, score=plan_score(groups))
+
+
+def _drop_blocked(
+    groups: list[list[PlayerAudit]],
+    pool: list[PlayerAudit],
+    spare: list[PlayerAudit],
+    min_size: int,
+) -> None:
+    """Take out any youngster the trait rule forbids; dissolve a group left too small."""
+    for g in list(groups):
+        while True:
+            bad = [r.uid for r in trait_risks(g) if r.trait in PROTECTED]
+            if not bad:
+                break
+            out = next(a for a in g if a.uid == bad[0])
+            g.remove(out)  # one at a time: the group's level moves with each change
+            pool.append(out)
+        if len(g) < min_size or not any(_is_mentor(a) for a in g):
+            groups.remove(g)
+            for a in g:
+                (spare if _is_mentor(a) else pool).append(a)
+    pool.sort(key=lambda a: (-a.mentee_priority, a.uid))
+    spare.sort(key=lambda a: (-a.quality * a.influence, a.uid))
 
 
 def _improve_once(groups, pool, spare, gv, max_size, max_mentors, min_size) -> bool:

@@ -180,3 +180,21 @@ def test_save_reader_collects_youth_but_not_loans_or_older_reserves(fake_fmsave)
     assert [p.name for p in squad.players] == ["Vet"]
     assert [p.name for p in squad.prospects] == ["U18 kid"]
     assert squad.left_out["other_teams"] == 2
+
+
+def test_a_prospect_is_not_put_where_his_determination_would_slip():
+    players = [
+        make_player(1, 31, quality=15, name="Vet", determination=12, squad_status="key_player"),
+        make_player(10, 19, quality=12, name="FT kid 1", potential_ability=130),
+        make_player(11, 20, quality=12, name="FT kid 2", potential_ability=130),
+    ]
+    found, plan = assess(
+        Squad(
+            club_name="X",
+            players=players,
+            prospects=[youth(100, 8, name="Driven", determination=18)],
+        )
+    )
+    assert plan.groups  # the vet and the two first-team kids make a group
+    o = found["Driven"].placement
+    assert o is None or o.group is None

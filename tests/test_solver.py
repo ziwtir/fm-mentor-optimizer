@@ -8,6 +8,7 @@ from fm_mentor_opt.audit import audit_squad
 from fm_mentor_opt.models import MentoringGroup, Squad
 from fm_mentor_opt.report import build_report
 from fm_mentor_opt.solver import group_value, keep_value, score_existing, solve
+from fm_mentor_opt.traits import blocked_count
 
 
 def uids(plan):
@@ -217,6 +218,7 @@ def _best_possible(report) -> float:
     mentees = [a for a in report.with_role("mentee") if a.mentee_priority > 0]
     triples = [[m, a, b] for m in mentors for a, b in itertools.combinations(mentees, 2)]
     triples += [[m, n, y] for m, n in itertools.combinations(mentors, 2) for y in mentees]
+    triples = [t for t in triples if blocked_count(t) == 0]  # the rule the solver obeys
     scored = [(group_value(t), frozenset(a.uid for a in t)) for t in triples]
     scored = [s for s in scored if s[0] > 1e-9]
     best = 0.0
@@ -240,3 +242,49 @@ def test_finds_the_best_plan_on_small_squads(seed):
     report = audit_squad(_small_squad(seed))
     plan = solve(report)
     assert sum(group_value(g) for g in plan.groups) == pytest.approx(_best_possible(report))
+
+
+def _trap_squad() -> Squad:
+    """Y (uid 100) gains most from mentor 1 by personality, but his Determination is far higher."""
+    return Squad(
+        club_name="X",
+        players=[
+            make_player(1, 28, 16, determination=11, leadership=20, years_at_club=8.0),
+            make_player(100, 17, 6, determination=17),
+            make_player(101, 17, 10),
+            make_player(102, 17, 10),
+        ],
+    )
+
+
+def test_never_places_a_youngster_far_above_his_group_on_determination():
+    report = audit_squad(_trap_squad())
+    by = report.by_uid()
+    # the trap is real: by personality alone, Y belongs in the group
+    assert group_value([by[1], by[100], by[101]]) > group_value([by[1], by[101], by[102]])
+    assert all(100 not in g for g in uids(solve(report)))
+
+
+def test_a_set_up_group_that_breaks_the_rule_is_not_kept():
+    report = audit_squad(_trap_squad())
+    assert all(100 not in g for g in uids(solve(report, current=[[1, 100, 101]])))
+
+
+def _varied_squad(seed: int) -> Squad:
+    """A small squad whose Professionalism, Determination and Ambition vary player by player."""
+    rng = random.Random(seed)
+    players = []
+    for p in _small_squad(seed).players:
+        pers = p.personality.model_copy(
+            update={"professionalism": rng.randint(5, 19), "ambition": rng.randint(5, 19)}
+        )
+        players.append(
+            p.model_copy(update={"personality": pers, "determination": rng.randint(5, 19)})
+        )
+    return Squad(club_name="X", players=players)
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_no_plan_ever_breaks_the_rule(seed):
+    plan = solve(audit_squad(_varied_squad(seed)))
+    assert all(blocked_count(g) == 0 for g in plan.groups)

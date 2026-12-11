@@ -26,6 +26,7 @@ from .audit import (
 )
 from .models import Squad
 from .solver import Plan, group_signal
+from .traits import blocked_count
 
 STRONG_PERSONALITY = 14.0  # at or above this, mentoring adds little
 MIN_GAIN = 2.0  # promoting costs a youngster his youth-team football, so the bar is high
@@ -74,16 +75,21 @@ def _options(
         signal = group_signal(g)
         gain, lift = _gain(a, signal, units)
         if len(g) < max_group_size:
-            options.append(Placement(gain, lift, group=gi))
+            if not blocked_count([*g, a]):  # never where his Professionalism or Determination slips
+                options.append(Placement(gain, lift, group=gi))
             continue
         # Group full: only worth it if they'd gain more than the mentee they'd replace.
         mentees = [m for m in g if m.role != "mentor"]
         if not mentees:
             continue
         weakest = min(mentees, key=lambda m: (_gain(m, signal, units)[0], m.uid))
+        if blocked_count([*(m for m in g if m is not weakest), a]):
+            continue
         if gain > _gain(weakest, signal, units)[0] * REPLACE_MARGIN + EPS:
             options.append(Placement(gain, lift, group=gi, replaces=weakest))
     for m in spare:  # a mentor with no group yet: a new group around them
+        if blocked_count([m, a]):
+            continue
         gain, lift = _gain(a, m.quality, {m.player.unit})
         options.append(Placement(gain, lift, mentor=m))
     return sorted(options, key=lambda o: -o.gain)
