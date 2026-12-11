@@ -16,14 +16,11 @@ function boost(lift) {
   if (lift > -1) return { word: "Little change", cls: "flat" };
   return { word: "Held back", cls: "down" };
 }
-const qClass = (q) => (q == null ? "q-mid" : q >= 15 ? "q-hi" : q >= 12 ? "q-mid" : q >= 10 ? "q-lo" : "q-bad");
-const attrClass = (v) => (v >= 15 ? "good" : v >= 11 ? "flat" : v >= 8 ? "warn" : "bad");
 const MORALE = ["extremely_poor", "very_poor", "poor", "quite_poor", "fairly_poor", "slightly_poor", "fair", "fairly_okay", "okay",
   "fairly_good", "quite_good", "good", "really_good", "very_good", "extremely_good", "excellent", "superb", "exceptional", "perfect"];
-function morale(label) {
-  if (!label) return { word: "–", cls: "mutedtxt" };
-  const i = MORALE.indexOf(label), word = label.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-  return { word, cls: i < 0 ? "flat" : i <= 2 ? "bad" : i <= 5 ? "warn" : i >= 11 ? "good" : "flat" };
+function morale(label) {  // plain words: colour only where there's something to act on
+  if (!label) return { word: "–" };
+  return { word: label.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) };
 }
 const PLAYING = { regular: ["Regular", "good"], some: ["Some games", "flat"], barely: ["Barely playing", "warn"] };
 const apps = (gt) => (gt ? `${gt.starts} (${gt.sub_apps})` : "–");

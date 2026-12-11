@@ -226,7 +226,7 @@ button.sw-item:hover { background: var(--panel); }
 table.sheet { width: 100%; border-collapse: collapse; font-size: var(--fs-body); min-width: 700px; }
 .sheet th, .sheet td { padding: 8px 8px; text-align: left; }
 .sheet thead th { color: var(--muted); font-weight: 400; font-size: var(--fs-note); padding-top: 12px; }
-.sheet thead th button { all: unset; cursor: pointer; }
+.sheet thead th button { all: unset; cursor: pointer; display: inline-block; min-width: 24px; padding: 12.5px 0; margin: -12.5px 0; }
 .sheet thead th button:focus-visible { outline: 3px solid var(--accent-text); }
 .sheet th:first-child, .sheet td:first-child { padding-left: 16px; }
 .sheet th:last-child, .sheet td:last-child { padding-right: 16px; }
@@ -240,15 +240,14 @@ table.sheet { width: 100%; border-collapse: collapse; font-size: var(--fs-body);
 .badge.warn { background: var(--lo-bg); color: var(--lo-fg); }
 .sheet tbody tr:not(.ghead):hover { background: var(--raised); }
 .sheet tr.open { background: var(--raised); }
-.pl { all: unset; cursor: pointer; font-weight: 600; color: var(--text); }
+.pl { all: unset; cursor: pointer; font-weight: 600; color: var(--text); padding: 11px 0; }
 .pl:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pl:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; border-radius: 2px; }
+/* 44px to the touch, the same size to the eye: inline padding doesn't move the line */
+.folders .linkbtn { padding: 12.5px 0; }
 .who-sub { display: block; color: var(--muted); font-size: var(--fs-note); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
 .dot.mentor { background: var(--mentor-dot); } .dot.mentee { background: var(--accent-text); } .dot.flagged { background: var(--bad); } .dot.other { background: var(--other-dot); }
-.q { display: inline-block; min-width: 42px; text-align: center; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
-.q-hi { background: var(--hi-bg); color: var(--hi-fg); } .q-mid { background: var(--mid-bg); color: var(--mid-fg); }
-.q-lo { background: var(--lo-bg); color: var(--lo-fg); } .q-bad { background: var(--bad-bg); color: var(--bad-fg); }
 .good { color: var(--accent-text); } .flat { color: var(--soft); } .warn { color: var(--warn); } .bad { color: var(--bad); }
 .up { color: var(--accent-text); font-weight: 700; } .down { color: var(--bad); font-weight: 700; }
 .mutedtxt { color: var(--muted); }
@@ -476,3 +475,4 @@ footer .theme-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 
 .legend .sw-mentee { background: transparent; border: 3px solid var(--accent-text); }
 .legend .sw-flagged { background: var(--bad); }
 .legend .sw-other { background: var(--other-dot); }
+.list-row .pq { align-self: start; }

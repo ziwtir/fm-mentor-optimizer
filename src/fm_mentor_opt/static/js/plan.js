@@ -274,7 +274,7 @@ function renderKeepout(r) {
   $("keepout").innerHTML = r.flagged.map((p) => `
     <div class="list-row"><span><i class="card-icon red" aria-hidden="true"></i><button class="pl" data-uid="${p.uid}">${esc(p.name)}</button> <span class="mutedtxt">${p.age}, ${esc(UNIT[p.unit])}</span>
       <span class="why">${esc(p.flags.map(plainFlag).join(". "))}.</span></span>
-      <span class="q ${qClass(p.quality)}" style="align-self:start">${fmt(p.quality)}</span></div>`).join("");
+      <span class="pq"><span class="num">${fmt(p.quality)}</span><span class="qbar" aria-hidden="true"><i style="width:${qWidth(p.quality)}%"></i></span></span></div>`).join("");
 }
 
 function renderProspects(r) {

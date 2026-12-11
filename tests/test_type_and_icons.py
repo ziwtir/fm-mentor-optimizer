@@ -87,3 +87,35 @@ def test_an_icon_label_is_escaped():
 @needs_node
 def test_an_unknown_icon_draws_nothing():
     assert run_page('return icon("nope");') == ""
+
+
+def test_personality_numbers_have_no_badges():
+    # IdeaType: one row, fewer colours. A personality score is a number and a bar, not a badge.
+    for name, text in [("base.css", CSS), *JS.items()]:
+        for gone in ("q-hi", "q-mid", "q-lo", "q-bad", "qClass"):
+            assert gone not in text, (name, gone)
+    assert not re.search(r"\n\.q \{", CSS)
+
+
+def test_colour_only_where_there_is_something_to_do():
+    # Amber for barely playing, green for the effect, red for keep out. Attribute values and
+    # morale words are plain text.
+    js = "\n".join(JS.values())
+    assert "attrClass" not in js
+    assert "cls" not in js[js.index("function morale(") : js.index("const PLAYING")]
+    assert not re.search(r"morale\([^)]*\)\.cls", js)
+
+
+def test_small_text_controls_are_44px_to_the_touch():
+    # Player names, the squad table's column headers and a folder's "Remove" are text-sized.
+    # Padding (with a matching negative margin where it would move things) makes each one 44px
+    # tall to click or tap, while it looks the same (.ux-profile.md: 44px targets).
+    for selector, text_height in (
+        (".pl", 23),
+        (".folders .linkbtn", 20),
+        (".sheet thead th button", 20),
+    ):
+        rule = re.search(r"\n" + re.escape(selector) + r" \{([^}]*)\}", CSS)
+        assert rule, selector
+        pad = re.search(r"padding: ([\d.]+)px 0", rule.group(1))
+        assert pad and text_height + 2 * float(pad.group(1)) > 44, selector
