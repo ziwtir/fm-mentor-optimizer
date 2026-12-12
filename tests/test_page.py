@@ -56,7 +56,7 @@ def test_only_the_apps_own_api_is_called():
         "/api/saves", "/api/folders", "/api/folders/remove", "/api/open", "/api/forget-club",
         "/api/clubs", "/api/upload", "/api/demo", "/api/analyze", "/api/extras", "/api/market",
         "/api/ping", "/api/bye", "/api/reload", "/api/save-status", "/api/theme",
-        "/api/score", "/api/plan", "/api/tick",
+        "/api/score", "/api/plan", "/api/share-card", "/api/tick",
         "/api/progress", "/api/cancel",
     }  # fmt: skip
     assert {"/api/extras", "/api/open", "/api/analyze", "/api/market"} <= calls
@@ -113,7 +113,7 @@ def test_the_script_is_split_into_ordered_files():
     srcs = re.findall(r'<script src="js/([a-z]+)\.js" defer></script>', PAGE)
     assert srcs == [
         "core", "icons", "start", "plan", "map", "squad", "panel", "market", "progress", "loans",
-        "promises", "home", "player", "editor", "app",
+        "promises", "home", "player", "editor", "share", "app",
     ]  # fmt: skip
     assert "<script>" not in PAGE
 

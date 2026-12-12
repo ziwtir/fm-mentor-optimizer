@@ -128,6 +128,7 @@
               </div>
             </div>
             <button class="btn" id="copy-plan" type="button"><span class="ico" data-icon="copy"></span>Copy plan</button>
+            <button class="btn" id="share-card" type="button"><span class="ico" data-icon="share"></span>Share card</button>
           </div>
         </div>
         <div class="tiles" id="tiles"></div>
@@ -304,6 +305,12 @@
   </div>
   <div id="panel-body"></div>
 </aside>
+<dialog class="share-dialog" id="share-dialog" aria-labelledby="share-title">
+  <h2 class="card-title" id="share-title">Share card</h2>
+  <img id="share-img" alt="">
+  <p class="fineprint">Names and groups only: no personality numbers, so it's fine to post.</p>
+  <div class="dialog-actions"><button class="btn go" id="share-copy" type="button">Copy image</button><button class="btn" id="share-save" type="button">Save image</button><button class="btn" id="share-close" type="button">Close</button></div>
+</dialog>
 <div id="drop" hidden>Drop to read this save</div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -321,6 +328,7 @@
 <script src="js/home.js" defer></script>
 <script src="js/player.js" defer></script>
 <script src="js/editor.js" defer></script>
+<script src="js/share.js" defer></script>
 <script src="js/app.js" defer></script>
 </body>
 </html>

@@ -564,4 +564,9 @@ body:is([data-view="home"], [data-view="loans"], [data-view="promises"], [data-v
 .move-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 240px; max-height: 60vh; overflow: auto; }
 .erow .pop-anchor { position: relative; }
 @media (max-width: 640px) { .erow { grid-template-columns: 16px minmax(0, 1fr) auto; } .eeffect { grid-column: 2; } }
+/* share card */
+.share-dialog { max-width: min(900px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; box-shadow: var(--shadow); }
+.share-dialog::backdrop { background: var(--overlay); }
+.share-dialog img { display: block; width: 100%; height: auto; border-radius: 8px; margin: 10px 0; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 

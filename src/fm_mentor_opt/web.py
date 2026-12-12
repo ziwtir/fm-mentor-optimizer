@@ -43,6 +43,7 @@ from .plan_memory import TICK_KEY, PlanMemory, RememberedPlan, groups_done
 from .progress import compare
 from .report import about, build_report, market_json, plan_text, remember
 from .settings import THEMES, Settings, folder_from_input
+from .share import PNG_MAGIC, SHARE_LIMIT, save_share_card, share_card_folder
 
 MAX_UPLOAD = 4 * 1024**3
 LIMITS = {"max_mentee_age": (15, 25), "min_mentor_age": (18, 35), "max_group_size": (3, 8)}
@@ -711,6 +712,8 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             try:
                 if self.path == "/api/upload":
                     return self._upload()
+                if self.path == "/api/share-card":
+                    return self._share_card()
                 body = self._body_json()
                 settings = settings_from(body)
             except (ValueError, json.JSONDecodeError) as exc:
@@ -885,6 +888,36 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     plan = state.last_plan = plan.model_copy(update={"ticked": ticked})
             state.save_plan()  # the newest plan, after any write still in flight
             self._json({"ticked": ticked})
+
+        def _share_card(self) -> None:
+            """Save the share card the page drew, into Pictures (else Downloads, else home)."""
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= SHARE_LIMIT:
+                # Read what was sent (up to a cap) so the page gets this answer, not a broken pipe.
+                left = min(max(length, 0), 8 * SHARE_LIMIT)
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                return self._error("That picture is too big to save. Try Share card again.")
+            if self.headers.get("Content-Type", "").split(";")[0].strip() != "image/png":
+                self.rfile.read(length)
+                return self._error("That isn't a picture the app made. Try Share card again.")
+            data = self.rfile.read(length)
+            if not data.startswith(PNG_MAGIC):
+                return self._error("That isn't a picture the app made. Try Share card again.")
+            with state.lock:
+                squad = state.squad
+            if squad is None:
+                return self._error("Open a save first.", HTTPStatus.CONFLICT)
+            try:
+                path = save_share_card(data, squad.club_name, squad.game_date, share_card_folder())
+            except OSError as exc:
+                return self._error(
+                    "Couldn't save the card. Check there's room on the disk.", 500, exc
+                )
+            self._json({"path": str(path), "folder": str(path.parent), "name": path.name})
 
         def _score(self, body: dict[str, Any], settings: dict[str, int]) -> None:
             """Score a plan being edited, without keeping it: the same numbers as the report."""
