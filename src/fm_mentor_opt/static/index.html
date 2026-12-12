@@ -149,6 +149,9 @@
                   </div>
                   <div class="donebar" id="donebar"><span>Done in FM</span><b id="done-count"></b><span class="bar" aria-hidden="true"><i id="done-fill"></i></span></div>
                 </div>
+                <div class="edit-tools"><button class="btn" id="edit-plan" type="button">Edit groups</button><button class="btn" id="back-suggested" type="button" hidden>Back to suggested</button></div>
+                <p class="plain" id="edited-note" hidden>This is your own plan. The app keeps it for this save until you go back to the suggested one.</p>
+                <div class="card edit-bar" id="edit-bar" hidden><p class="plain">Drag a player to another group, or use Move. Each youngster’s effect updates when you drop him. Nothing here changes your save.</p><div class="edit-actions"><button class="btn go" id="edit-save" type="button">Save my plan</button><button class="btn" id="edit-cancel" type="button">Cancel</button><span class="busy" id="edit-status" role="status"></span></div></div>
                 <p class="plain" id="plan-memory" hidden></p>
                 <ul class="changes" id="plan-changes" hidden></ul>
                 <div class="card heads-up" id="slips" hidden>
@@ -317,6 +320,7 @@
 <script src="js/promises.js" defer></script>
 <script src="js/home.js" defer></script>
 <script src="js/player.js" defer></script>
+<script src="js/editor.js" defer></script>
 <script src="js/app.js" defer></script>
 </body>
 </html>

@@ -77,6 +77,7 @@ class AppState:
         self.remembered: RememberedPlan | None = None  # read once per save opened
         self.ticked: set[str] = set()  # steps ticked by hand ("Done in FM") for this save
         self.last_plan: RememberedPlan | None = None  # the plan last shown, as saved
+        self.edited: list[list[int]] | None = None  # the user's own plan for this save, if any
         self.current: CheckIn | None = None
         self.checkins: list[CheckIn] = []  # for the open club, oldest first
         self.baseline_id: str | None = None
@@ -429,6 +430,27 @@ def settings_from(body: dict[str, Any]) -> dict[str, int]:
     return settings
 
 
+MOVED = "That player isn't in the squad any more. Reload the plan."
+
+
+def edited_groups(value: Any, squad: Squad) -> list[list[int]]:
+    """The groups a page sent for an edited plan, checked against the squad (ValueError if not)."""
+    if not isinstance(value, list) or len(value) > 40:
+        raise ValueError("Couldn't read that plan. Reload it and try again.")
+    known = {p.uid for p in squad.players}
+    seen: set[int] = set()
+    out = []
+    for group in value:
+        if not isinstance(group, list) or not group or len(group) > 10:
+            raise ValueError("Couldn't read that plan. Reload it and try again.")
+        for uid in group:
+            if isinstance(uid, bool) or not isinstance(uid, int) or uid not in known or uid in seen:
+                raise ValueError(MOVED)
+            seen.add(uid)
+        out.append(list(group))
+    return out
+
+
 def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = f"fm-mentor-opt/{__version__}"
@@ -463,11 +485,17 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 earlier = earlier_than(state.checkins, state.current) if state.current else []
                 previous = earlier[-1].squad if earlier else None  # for Home's "changed since"
                 report = build_report(
-                    squad, **(settings or {}), remembered=state.remembered, previous=previous
+                    squad,
+                    **(settings or {}),
+                    remembered=state.remembered,
+                    previous=previous,
+                    edited=state.edited,
                 )
                 report["ticked"] = sorted(state.ticked)
                 if state.source:
-                    state.last_plan = remember(report, state.source, squad.game_date, state.ticked)
+                    state.last_plan = remember(
+                        report, state.source, squad.game_date, state.ticked, state.edited
+                    )
                 report["source"] = state.source
                 report["reloadable"] = state.source_path is not None
                 report["club_picked"] = bool(
@@ -574,6 +602,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     state.demo, state.market = demo, None
                     state.remembered = None if demo else state.memory.load(squad.club_name, source)
                     state.ticked = set(state.remembered.ticked) if state.remembered else set()
+                    state.edited = state.remembered.edited if state.remembered else None
                     state.last_plan = None
                     if demo:
                         state.checkins = demo_checkins(squad)
@@ -736,6 +765,10 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return self._json({"cancelled": token})
             if self.path == "/api/tick":
                 return self._tick(body)
+            if self.path == "/api/score":
+                return self._score(body, settings)
+            if self.path == "/api/plan":
+                return self._plan(body, settings)
             if self.path == "/api/forget-club":
                 state.settings.forget_club(Path(str(body.get("path", ""))))
                 return self._json({"ok": True})
@@ -852,6 +885,37 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     plan = state.last_plan = plan.model_copy(update={"ticked": ticked})
             state.save_plan()  # the newest plan, after any write still in flight
             self._json({"ticked": ticked})
+
+        def _score(self, body: dict[str, Any], settings: dict[str, int]) -> None:
+            """Score a plan being edited, without keeping it: the same numbers as the report."""
+            with state.lock:
+                squad = state.squad
+            if squad is None:
+                return self._error("Open a save first.", HTTPStatus.CONFLICT)
+            try:
+                groups = edited_groups(body.get("groups"), squad)
+            except ValueError as exc:
+                return self._error(str(exc))
+            r = build_report(squad, **settings, edited=groups)
+            self._json(
+                {"groups": r["groups"], "warnings": r["trait_warnings"], "coverage": r["coverage"]}
+            )
+
+        def _plan(self, body: dict[str, Any], settings: dict[str, int]) -> None:
+            """Keep the user's own plan (groups), or go back to the suggested one (null)."""
+            with state.lock:
+                squad = state.squad
+            if squad is None:
+                return self._error("Open a save first.", HTTPStatus.CONFLICT)
+            try:
+                groups = (
+                    None if body.get("groups") is None else edited_groups(body["groups"], squad)
+                )
+            except ValueError as exc:
+                return self._error(str(exc))
+            with state.lock:
+                state.edited = groups
+            self._analysis(settings)
 
         def _clubs(self, path: Path, query: str) -> None:
             if path.suffix.lower() != ".fm" or not path.is_file():

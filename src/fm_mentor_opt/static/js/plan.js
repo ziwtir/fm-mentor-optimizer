@@ -164,13 +164,14 @@ function planSteps(r) {
   }
   const groups = r.groups.map((g) => {
     const key = tickKey("g", uidsOf(g));
-    return { key, group: g, done: Boolean(g.already) || ticked.has(key), locked: Boolean(g.already) };
+    const blocked = Boolean(g.problems && g.problems.length);  // FM won't take it as it is
+    return { key, group: g, blocked, done: !blocked && (Boolean(g.already) || ticked.has(key)), locked: Boolean(g.already) || blocked };
   });
   return { clear, groups };
 }
 
 function doneCount(steps) {
-  const all = [...steps.clear, ...steps.groups];
+  const all = [...steps.clear, ...steps.groups.filter((s) => !s.blocked)];
   return { done: all.filter((s) => s.done).length, total: all.length };
 }
 
@@ -223,10 +224,12 @@ function tickBox(step, label) {
 function groupCard(step, i, r) {
   const g = step.group, title = groupTitle(g);
   const partial = r.current_groups.length > 0 && !g.already && g.members.some((m) => m.stays);
-  const status = g.already ? `<span class="gstatus">${icon("lock")}Set up in FM</span>`
+  const status = step.blocked ? `<span class="gstatus">FM won’t take this yet</span>`
+    : g.already ? `<span class="gstatus">${icon("lock")}Set up in FM</span>`
     : partial ? `<span class="gstatus">Change this group</span>` : `<span class="gstatus">New group</span>`;
   return `<article class="card gcard" aria-labelledby="gt-${i}">
     <header class="ghead"><h3 class="card-title" id="gt-${i}">${esc(title)}</h3><span class="strength" title="Group personality level ${fmt(g.signal)} of 20">${esc(g.strength || ratingWord(g.signal))}</span>${status}${tickBox(step, `<span>Done in FM<span class="sr">: ${esc(title)}</span></span>`)}</header>
+    ${(g.problems || []).map((p) => `<p class="callout bad">${esc(p)}</p>`).join("")}
     ${g.members.map((m) => planRow(m, partial, r)).join("")}
   </article>`;
 }
@@ -241,6 +244,11 @@ function renderPlanProgress(r) {
 
 function renderPlan(r) {
   const s = planSteps(r), none = !r.groups.length;
+  editing = false;  // a new report ends any edit in progress
+  $("edit-bar").hidden = true;
+  $("edit-plan").hidden = none && !r.edited;
+  $("back-suggested").hidden = !r.edited;
+  $("edited-note").hidden = !r.edited;
   $("plan-intro").textContent = none ? "" : planIntro(r);
   const mem = r.memory;
   $("plan-memory").hidden = !mem;

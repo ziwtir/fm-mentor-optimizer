@@ -285,11 +285,15 @@ $("switcher-list").addEventListener("click", (e) => {
   else openSave(shownSaves.find((s) => s.path === item.path));
 });
 
+// Only a drag carrying a file (a save from Explorer) shows the drop overlay: dragging a player
+// in the plan editor must reach the groups underneath.
+const carriesFile = (e) => Boolean(e.dataTransfer) && [...e.dataTransfer.types].includes("Files");
 let dragDepth = 0;
-addEventListener("dragenter", (e) => { e.preventDefault(); if (++dragDepth === 1) $("drop").hidden = false; });
-addEventListener("dragleave", () => { if (--dragDepth === 0) $("drop").hidden = true; });
-addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("dragenter", (e) => { if (!carriesFile(e)) return; e.preventDefault(); if (++dragDepth === 1) $("drop").hidden = false; });
+addEventListener("dragleave", (e) => { if (!carriesFile(e)) return; if (--dragDepth === 0) $("drop").hidden = true; });
+addEventListener("dragover", (e) => { if (carriesFile(e)) e.preventDefault(); });
 addEventListener("drop", (e) => {
+  if (!carriesFile(e)) return;
   e.preventDefault(); dragDepth = 0; $("drop").hidden = true;
   const f = e.dataTransfer.files[0];
   if (f) openFile(f);

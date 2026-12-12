@@ -34,6 +34,9 @@ class RememberedPlan(BaseModel):
     ticked: list[str] = []
     club: str = ""  # the club's name as the app shows it, for the start screen
     already: list[str] = []  # tick keys of the groups FM already had set up at the time
+    edited: list[list[int]] | None = (
+        None  # the user's own plan (by uid), used instead of the solver's
+    )
 
 
 def group_key(uids) -> str:

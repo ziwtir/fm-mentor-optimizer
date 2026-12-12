@@ -22,7 +22,7 @@ from .plan_memory import (
     plan_moves,
 )
 from .prospects import action_text, assess_prospects
-from .solver import group_signal, group_value, score_existing, solve
+from .solver import Plan, group_signal, group_value, score_existing, solve
 from .traits import PROTECTED, risk_text, trait_risks
 
 UNIT_NAMES = {"GK": "Goalkeeper", "DEF": "Defender", "MID": "Midfielder", "ATT": "Attacker"}
@@ -173,6 +173,21 @@ def left_out_reason(
     return None
 
 
+GROUP_SIZE = 3  # FM27: a mentoring group is exactly three first-team players
+
+
+def group_problems(g: list[PlayerAudit]) -> list[str]:
+    """Why FM won't take a group as it is, or why it can't work. Empty when it's fine."""
+    out = []
+    if len(g) != GROUP_SIZE:
+        out.append("FM needs exactly 3 players in a group.")
+    if not any(a.role == "mentor" for a in g):
+        out.append(
+            "No one here can mentor: a mentor needs to be old enough, with a good personality."
+        )
+    return out
+
+
 def build_report(
     squad: Squad,
     max_mentee_age: int = 21,
@@ -180,13 +195,21 @@ def build_report(
     max_group_size: int = 3,
     remembered: RememberedPlan | None = None,
     previous: Squad | None = None,
+    edited: list[list[int]] | None = None,
 ) -> dict[str, Any]:
     """The plan and everything the screens show. `previous` is the last check-in's squad."""
     cfg = AuditConfig(max_mentee_age=max_mentee_age, min_mentor_age=min_mentor_age)
     report = audit_squad(squad, cfg)
     current_uids = [g.member_uids for g in squad.mentoring_groups]
     last = [[m.uid for m in g] for g in remembered.groups] if remembered else None
-    plan = solve(report, max_group_size=max_group_size, current=current_uids, remembered=last)
+    if edited is None:
+        plan = solve(report, max_group_size=max_group_size, current=current_uids, remembered=last)
+    else:  # the user's own plan, used as it is and scored the same way
+        by = report.by_uid()
+        mine = [g for g in ([by[u] for u in group if u in by] for group in edited) if g]
+        placed = {a.uid for g in mine for a in g}
+        unplaced = [a for a in report.with_role("mentee") if a.uid not in placed]
+        plan = Plan(groups=mine, unassigned_mentees=unplaced)
     # FM's order and names, so a reload doesn't renumber groups (prospects index this order).
     arranged = arrange(plan.groups, squad.mentoring_groups)
     plan = replace(plan, groups=arranged.groups)
@@ -222,6 +245,7 @@ def build_report(
                 "value": round(group_value(g), 2),
                 "signal": round(signal, 2),
                 "strength": strength_word(signal),
+                "problems": group_problems(g),  # what FM won't take; the solver never makes these
                 "members": [
                     pj(a)
                     | {
@@ -318,6 +342,7 @@ def build_report(
         },
         "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
+        "edited": edited is not None,
         "unplaced": [left_out(a) for a in plan.unassigned_mentees],
         # youngsters the trait rule leaves out: why a plan can place fewer, or score lower, than now
         "held_out": sum(
@@ -365,7 +390,11 @@ def about(squad: Squad | None = None) -> dict[str, Any]:
 
 
 def remember(
-    r: dict[str, Any], source: str, game_date: date | None, ticked: Iterable[str] = ()
+    r: dict[str, Any],
+    source: str,
+    game_date: date | None,
+    ticked: Iterable[str] = (),
+    edited: list[list[int]] | None = None,
 ) -> RememberedPlan:
     """The plan just shown, and the steps ticked by hand, to keep for the next visit."""
     return RememberedPlan(
@@ -382,6 +411,7 @@ def remember(
             for g in r["groups"]
         ],
         set_up=sum(1 for g in r["groups"] if g.get("already")),
+        edited=edited,
     )
 
 
@@ -390,6 +420,8 @@ def plan_text(r: dict[str, Any]) -> str:
     unit = UNIT_NAMES
     lines = [f"Mentoring plan for {r['club']}", ""]
     for g in r["groups"]:
+        if g.get("problems"):
+            continue  # FM won't take it as it is: not part of the plan to copy
         done = "  (already set up)" if g.get("already") else ""
         lines.append(f"{g.get('name') or 'New group'}: {g['strength']}{done}")
         for m in g["members"]:

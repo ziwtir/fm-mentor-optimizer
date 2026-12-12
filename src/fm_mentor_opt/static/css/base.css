@@ -549,4 +549,19 @@ body:is([data-view="home"], [data-view="loans"], [data-view="promises"], [data-v
 .dev-line { stroke: var(--accent-text); stroke-width: 2; }
 .dev-dot { fill: var(--accent-text); }
 @media (max-width: 640px) { .trow { grid-template-columns: minmax(0, 1fr) 64px; row-gap: 2px; } .trow .tname { grid-column: 1 / -1; } }
+/* plan editor */
+.edit-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.edit-bar { margin: 10px 0; }
+.edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.erow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); cursor: grab; }
+.erow.dragging { opacity: 0.5; }
+.grip { color: var(--muted); }
+.ename .sub, .eeffect .sub, .ecard .card-title .sub { display: block; color: var(--muted); font-size: var(--fs-note); font-weight: 400; }
+.ecard.over, .newzone.over { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.ecard.blocked { box-shadow: inset 3px 0 0 var(--bad); }
+.newzone { display: grid; gap: 4px; place-content: center; text-align: center; min-height: 120px; border: 2px dashed var(--line); background: none; }
+.newzone .sub { color: var(--muted); }
+.move-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 240px; max-height: 60vh; overflow: auto; }
+.erow .pop-anchor { position: relative; }
+@media (max-width: 640px) { .erow { grid-template-columns: 16px minmax(0, 1fr) auto; } .eeffect { grid-column: 2; } }
 
