@@ -4,6 +4,7 @@ import json
 import ntpath
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import PureWindowsPath
@@ -126,11 +127,14 @@ def test_settings_are_never_seen_half_written(tmp_path):
     path = tmp_path / "settings.json"
     settings = Settings(path)
     settings.add_folder(tmp_path)
-    stop, broken = threading.Event(), []
+    stop, broken, failed = threading.Event(), [], []
 
     def write():
-        for i in range(300):
-            settings.set_theme(("graphite", "kit", "pitch")[i % 3])
+        try:
+            for i in range(300):
+                settings.set_theme(("graphite", "kit", "pitch")[i % 3])
+        except OSError as e:  # on Windows: "Access is denied" while the reader has it open
+            failed.append(e)
 
     def read():
         while not stop.is_set():
@@ -140,6 +144,9 @@ def test_settings_are_never_seen_half_written(tmp_path):
                 broken.append(1)
             except OSError:
                 pass
+            # A breath between reads, as nothing reads the settings nonstop: on Windows the
+            # file can't be replaced while it's open, and a reader that never lets go is no PC.
+            time.sleep(0.001)
 
     reader = threading.Thread(target=read)
     reader.start()
@@ -151,6 +158,7 @@ def test_settings_are_never_seen_half_written(tmp_path):
     stop.set()
     reader.join()
     assert not broken, f"{len(broken)} reads saw a half-written file"
+    assert not failed, failed[0]
     assert Settings(path).extra_folders == [str(tmp_path)]
 
 

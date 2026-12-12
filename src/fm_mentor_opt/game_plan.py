@@ -10,7 +10,6 @@ groups are left alone in game: rewriting them could reset how long they've been 
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import tempfile
 import time
@@ -21,6 +20,7 @@ from typing import Any
 
 from . import __version__
 from .adapter import load_save, save_folders
+from .files import replace_file
 from .models import Squad
 from .report import build_report
 
@@ -68,7 +68,7 @@ def write_game_plan(folder: Path, plan: dict[str, Any]) -> Path:
     path = folder / GAME_PLAN_NAME
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    replace_file(tmp, path)
     return path
 
 

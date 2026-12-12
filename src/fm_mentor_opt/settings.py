@@ -9,6 +9,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from .files import replace_file
+
 # The looks the user can pick, in the order the picker lists them, and each one's page colour
 # (the window paints it before the page loads, so opening the app doesn't flash another theme).
 THEMES: dict[str, str] = {"graphite": "Graphite", "kit": "Home kit", "pitch": "Pitch by day"}
@@ -99,7 +101,7 @@ class Settings:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     f.write(text)
-                os.replace(tmp, self.path)
+                replace_file(tmp, self.path)
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise

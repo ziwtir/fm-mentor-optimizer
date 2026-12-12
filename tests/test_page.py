@@ -74,7 +74,7 @@ def test_server_answers_every_route_the_page_uses():
 def test_the_script_parses(tmp_path):
     script = tmp_path / "page.js"
     script.write_text(SCRIPT, encoding="utf-8")
-    result = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True)
+    result = subprocess.run(["node", "--check", str(script)], capture_output=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
 
 

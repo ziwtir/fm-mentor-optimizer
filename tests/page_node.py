@@ -89,8 +89,9 @@ def run_page(js: str, timeout: float = 20) -> Any:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "page.js"
         path.write_text(program, encoding="utf-8")
+        # Node prints UTF-8; without saying so, Windows reads it as cp1252 ("whoâ€™s").
         result = subprocess.run(
-            ["node", str(path)], capture_output=True, text=True, timeout=timeout
+            ["node", str(path)], capture_output=True, encoding="utf-8", timeout=timeout
         )
     assert result.returncode == 0, result.stderr[-3000:]
     lines = [line for line in result.stdout.splitlines() if line.strip()]

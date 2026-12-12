@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from .audit import AuditReport
+from .files import replace_file
 from .history import club_key
 
 
@@ -78,7 +79,7 @@ class PlanMemory:
         temp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
             temp.write_text(plan.model_dump_json(), encoding="utf-8")
-            os.replace(temp, path)
+            replace_file(temp, path)
         except BaseException:
             temp.unlink(missing_ok=True)
             raise
