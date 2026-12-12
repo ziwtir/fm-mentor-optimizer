@@ -89,11 +89,13 @@ function pageTiles(kind, p, d) {
   return out.join("");
 }
 
+const startsText = (n) => `${n} start${n === 1 ? "" : "s"}`;
+
 function pageBody(tab, kind, p, d, place) {
   if (tab === "loan") {
     return `<section class="card"><h3 class="card-title">On loan at ${esc(p.club || "another club")}</h3>
       <p>${p.start ? `Since ${esc(dateText(p.start))}` : "Start date not in the save"}, until ${p.end ? esc(dateText(p.end)) : "the end of the loan"}.</p>
-      <p>${num(p.minutes)} minutes this season: ${p.starts} starts and ${p.sub_apps} as a substitute.${p.minutes < LOAN_BARELY ? ' <span class="warn">Barely playing.</span>' : ""}</p>
+      <p>${num(p.minutes)} minutes this season: ${startsText(p.starts)} and ${p.sub_apps} as a substitute.${p.minutes < LOAN_BARELY && !(report && report.season_started === false) ? ' <span class="warn">Barely playing.</span>' : ""}</p>
       <p class="fineprint">Whether you can recall him depends on the loan’s terms in FM.</p></section>`;
   }
   if (tab === "promises") {
@@ -101,13 +103,14 @@ function pageBody(tab, kind, p, d, place) {
     if (!mine.length) return `<p class="plain">No promises to ${esc(p.name)} in this save.</p>`;
     return `<section class="card">${mine.map((x) => {
       const s = promiseState(x, report.game_date);
-      return `<p><b>${esc(promiseText(x))}</b><br>${x.deadline ? `Due ${esc(dateText(x.deadline))}` : "Due date not in the save"}${s.daysLeft != null && s.active ? `, ${s.daysLeft} days left` : s.active ? "" : ", finished"}.</p>`;
+      const left = s.daysLeft === 0 ? ", due today" : `, ${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"} left`;
+      return `<p><b>${esc(promiseText(x))}</b><br>${x.deadline ? `Due ${esc(dateText(x.deadline))}` : "Due date not in the save"}${s.daysLeft != null && s.active ? left : s.active ? "" : ", finished"}.</p>`;
     }).join("")}<p class="fineprint">The save doesn’t say whether a promise was kept.</p></section>`;
   }
   if (tab === "game") {
     const gt = p.game_time;
     if (!gt) return `<p class="plain">This save has no game time for him.</p>`;
-    return `<section class="card"><p>${num(gt.minutes)} minutes for the first team this season: ${gt.starts} starts and ${gt.sub_apps} as a substitute${gt.rating != null ? `, average rating ${Number(gt.rating).toFixed(2)}` : ""}.</p>
+    return `<section class="card"><p>${num(gt.minutes)} minutes for the first team this season: ${startsText(gt.starts)} and ${gt.sub_apps} as a substitute${gt.rating != null ? `, average rating ${Number(gt.rating).toFixed(2)}` : ""}.</p>
       ${gt.other_minutes ? `<p>${num(gt.other_minutes)} minutes for the club’s other teams.</p>` : ""}
       ${p.playing ? `<p>${esc(PLAYING[p.playing][0])}.</p>` : ""}</section>`;
   }

@@ -491,6 +491,7 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     remembered=state.remembered,
                     previous=previous,
                     edited=state.edited,
+                    compare_suggested=True,
                 )
                 report["ticked"] = sorted(state.ticked)
                 if state.source:

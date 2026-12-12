@@ -17,7 +17,17 @@ from .audit import AuditConfig, personality_quality
 from .models import Squad
 from .plan_memory import RememberedPlan
 
-KINDS = ("promise", "lost_group", "loans", "mentor", "keep_out", "traits", "barely", "promote")
+KINDS = (
+    "promise",
+    "lost_group",
+    "blocked",
+    "loans",
+    "mentor",
+    "keep_out",
+    "traits",
+    "barely",
+    "promote",
+)
 LEVELS = ("act", "soon", "info")
 PROMISE_SOON = 60  # days: a promise due within this shows on Home
 PROMISE_ACT = 14  # days: ... and within this it's "Act now"
@@ -202,14 +212,15 @@ def _rest(report: dict[str, Any]) -> list[Alert]:
         )
     warnings = report.get("trait_warnings", [])
     if warnings:
-        n = len(warnings)
+        kids = list(dict.fromkeys(w["uid"] for w in warnings))  # one youngster, several traits
+        n = len(kids)
         out.append(
             Alert(
                 level="info",
                 kind="traits",
                 title=f"{n} youngster{'s' if n != 1 else ''} may lose a trait",
                 body=warnings[0]["text"],
-                uids=[w["uid"] for w in warnings],
+                uids=kids,
                 action="plan",
             )
         )
@@ -248,16 +259,41 @@ def _rest(report: dict[str, Any]) -> list[Alert]:
     return out
 
 
+def _blocked_alerts(report: dict[str, Any]) -> list[Alert]:
+    """Groups in the user's own plan that FM won't take, e.g. after a mentor was sold."""
+    out = []
+    for g in report.get("groups", []):
+        if not g.get("problems"):
+            continue
+        members = g.get("members", [])
+        mentors = [m for m in members if m.get("role") == "mentor"]
+        lead = (mentors or members or [None])[0]
+        title = g.get("name") or f"New group with {lead['name'] if lead else 'no one'}"
+        out.append(
+            Alert(
+                level="act",
+                kind="blocked",
+                title=f"{title} needs fixing",
+                body=" ".join(g["problems"]),
+                uids=[m["uid"] for m in members],
+                action="plan",
+            )
+        )
+    return out
+
+
 def home_alerts(report: dict[str, Any], remembered: RememberedPlan | None) -> list[Alert]:
     today = _day(report.get("game_date"))
     alerts = [
         *_promise_alerts(report, today),
         *_lost_group_alerts(report, remembered),
+        *_blocked_alerts(report),
         *_loan_alerts(report),
         *_mentor_alerts(report, today),
         *_rest(report),
     ]
-    return sorted(alerts, key=lambda a: (KINDS.index(a.kind), LEVELS.index(a.level)))
+    # Most urgent first, as the page says; within a level, the design doc's order.
+    return sorted(alerts, key=lambda a: (LEVELS.index(a.level), KINDS.index(a.kind)))
 
 
 def squad_glance(report: dict[str, Any]) -> dict[str, Any]:

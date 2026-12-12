@@ -80,7 +80,7 @@ def remembered(groups, already=()):
     )
 
 
-def test_alerts_follow_the_spec_order():
+def test_most_urgent_first_then_the_spec_order():
     mentor = sq(1, "Vell", "mentor", 31, contract_end="2033-06-30")
     report = rep(
         squad=[mentor, sq(2, "Marin", minutes=900), sq(8, "Kesh", "flagged", 30)],
@@ -95,7 +95,8 @@ def test_alerts_follow_the_spec_order():
         already=[group_key([1, 2, 3])],
     )
     kinds = [a.kind for a in home_alerts(report, plan)]
-    assert kinds == ["promise", "lost_group", "loans", "mentor", "keep_out"]
+    # "Act now" before "Soon" before "Good to know"; within each, the design doc's order
+    assert kinds == ["keep_out", "promise", "lost_group", "loans", "mentor"]
 
 
 def test_promise_due_soon_is_act_now():
@@ -213,3 +214,22 @@ def test_glance_counts_loanees_from_the_loan_list():
         loans=[loan(i, f"L{i}", 900) for i in range(27)],
     )
     assert squad_glance(report)["on_loan"] == 27
+
+
+def test_a_group_fm_wont_take_needs_fixing():
+    mentor, kid = sq(1, "Vell", "mentor", 31), sq(2, "Marin")
+    short = group(mentor, kid) | {"problems": ["FM needs exactly 3 players in a group."]}
+    alerts = home_alerts(rep(squad=[mentor, kid], groups=[short], edited=True), None)
+    (a,) = [a for a in alerts if a.kind == "blocked"]
+    assert a.level == "act" and a.title == "New group with Vell needs fixing"
+    assert a.body == "FM needs exactly 3 players in a group." and a.uids == [1, 2]
+    assert a.action == "plan"
+
+
+def test_the_trait_alert_counts_youngsters_not_warnings():
+    warnings = [
+        {"uid": 10, "trait": t, "text": f"Kid's {t} (18) is well above his group's (14)."}
+        for t in ("professionalism", "determination", "ambition")
+    ]
+    (a,) = home_alerts(rep(trait_warnings=warnings), None)
+    assert a.title == "1 youngster may lose a trait" and a.uids == [10]

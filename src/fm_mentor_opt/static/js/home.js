@@ -5,10 +5,13 @@ const LEVEL_WORD = { act: "Act now", soon: "Soon", info: "Good to know" };
 const HOME_ACTION = { promises: "Open promises", loans: "Open loan watch", plan: "Open the plan" };
 let homeAll = false, homeFor = null;
 
-function homeSentence(n) {
-  if (!n) return "Nothing needs doing right now.";
-  if (n === 1) return "One thing to look at.";
-  return n <= HOME_SHOWN ? `${n} things to look at, most urgent first.` : `${n} things to look at. The most urgent are first.`;
+// While promises, loans and game time are still being read, say so: Home is the first screen.
+const STILL_READING = "Still reading promises, loans and game time…";
+function homeSentence(n, pending) {
+  if (!n) return pending ? STILL_READING : "Nothing needs doing right now.";
+  const s = n === 1 ? "One thing to look at."
+    : n <= HOME_SHOWN ? `${n} things to look at, most urgent first.` : `${n} things to look at. The most urgent are first.`;
+  return pending ? `${s} ${STILL_READING}` : s;
 }
 
 function homeButton(a) {
@@ -24,7 +27,7 @@ function renderHome(r) {
   const h = r.home || { alerts: [], count: 0, first_visit: true, changed: [], all_set: 0, glance: {} };
   if (homeFor !== r.source) { homeAll = false; homeFor = r.source; }
   $("home-kicker").textContent = [r.club, r.game_date ? dateText(r.game_date) : ""].filter(Boolean).join(", ");
-  $("home-sub").textContent = homeSentence(h.alerts.length);
+  $("home-sub").textContent = homeSentence(h.alerts.length, Boolean(r.extras_pending));
   $("home-count").hidden = !h.count;
   $("home-count").textContent = h.count ? String(h.count) : "";
   const shown = homeAll ? h.alerts : h.alerts.slice(0, HOME_SHOWN);
@@ -49,7 +52,13 @@ function renderHome(r) {
 $("home-body").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.id === "home-more") { homeAll = true; renderHome(report); return; }
+  if (b.id === "home-more") {
+    homeAll = true;
+    renderHome(report);
+    const next = document.querySelectorAll("#home-body .alert")[HOME_SHOWN];  // the first new one
+    if (next) { next.tabIndex = -1; next.focus(); }
+    return;
+  }
   const action = b.dataset.action;
   if (action === "player") openPage(Number(b.dataset.uid));
   else if (action) { setView(action); $(`tab-${action}`).focus(); }

@@ -864,5 +864,85 @@
   "left_out": {
     "other_teams": 5,
     "loaned_out": 0
-  }
+  },
+  "loans": [
+    {
+      "uid": 1201,
+      "name": "Finn Aldous",
+      "age": 19,
+      "club": "Harbour Town",
+      "start": "2027-07-01",
+      "end": "2028-05-31",
+      "starts": 1,
+      "sub_apps": 3,
+      "minutes": 132,
+      "rating": 6.5,
+      "potential": 150
+    },
+    {
+      "uid": 1202,
+      "name": "Rio Castell",
+      "age": 18,
+      "club": "Millbrook",
+      "start": "2027-08-15",
+      "end": "2028-05-31",
+      "starts": 6,
+      "sub_apps": 4,
+      "minutes": 610,
+      "rating": 6.8,
+      "potential": 140
+    },
+    {
+      "uid": 1203,
+      "name": "Leon Abara",
+      "age": 20,
+      "club": "Easton Vale",
+      "start": "2027-07-01",
+      "end": "2028-06-30",
+      "starts": 21,
+      "sub_apps": 1,
+      "minutes": 1880,
+      "rating": 7.1,
+      "potential": 155
+    },
+    {
+      "uid": 1204,
+      "name": "Tom Wexley",
+      "age": 21,
+      "club": "Redcliffe Albion",
+      "start": "2027-07-20",
+      "end": "2028-05-31",
+      "starts": 14,
+      "sub_apps": 2,
+      "minutes": 1230,
+      "rating": 6.9,
+      "potential": 130
+    }
+  ],
+  "promises": [
+    {
+      "uid": 1013,
+      "kind": "playing_time",
+      "kind_code": 1,
+      "made_on": "2027-08-01",
+      "deadline": "2028-01-25",
+      "role": null
+    },
+    {
+      "uid": 1001,
+      "kind": "position_and_role",
+      "kind_code": 2,
+      "made_on": "2027-07-15",
+      "deadline": "2028-06-30",
+      "role": "Ball-Playing Defender"
+    },
+    {
+      "uid": 1016,
+      "kind": "unnamed",
+      "kind_code": 220,
+      "made_on": "2027-06-01",
+      "deadline": "2027-12-01",
+      "role": null
+    }
+  ]
 }

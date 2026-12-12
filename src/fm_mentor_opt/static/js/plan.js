@@ -88,6 +88,11 @@ function render(animate) {
   renderSquad(r);
   renderProgress(r);
   if (openUid != null) lookup.has(openUid) ? openPlayer(openUid, false) : closePanel();
+  if (pageUid != null && document.body.dataset.view === "player") {  // keep an open page current
+    const onTab = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("ptab");
+    renderPage();
+    if (onTab && pageUid != null) $(`ptab-${pageTab}`).focus();
+  }
   watchExtras();
 }
 
@@ -176,7 +181,7 @@ function doneCount(steps) {
 }
 
 function planIntro(r) {
-  const s = planSteps(r), n = s.clear.length + s.groups.length;
+  const s = planSteps(r), n = s.clear.length + s.groups.filter((g) => !g.blocked).length;
   const count = `${n} step${n === 1 ? "" : "s"}.`;
   if (r.groups_read === false) return `${count} Your current groups couldn't be read from this save, so tick each step yourself once it's done in FM.`;
   return `${count} Groups you've set up tick themselves when you save in FM and reload here. Tick any step yourself as you go.`;
@@ -242,13 +247,19 @@ function renderPlanProgress(r) {
   $("allset").hidden = !(n.total && n.done === n.total);
 }
 
+const EDITED_NOTE = "This is your own plan. The app keeps it for this save until you go back to the suggested one.";
+
 function renderPlan(r) {
   const s = planSteps(r), none = !r.groups.length;
-  editing = false;  // a new report ends any edit in progress
-  $("edit-bar").hidden = true;
+  // The same save reloaded (the extras arrived, or FM saved) keeps an edit going; another
+  // save, or no edit, ends it.
+  const keep = editing && editKey === planKey(r);
+  if (!keep) editing = false;
+  $("edit-bar").hidden = !keep;
   $("edit-plan").hidden = none && !r.edited;
   $("back-suggested").hidden = !r.edited;
   $("edited-note").hidden = !r.edited;
+  $("edited-note").textContent = EDITED_NOTE + (r.suggested_note ? ` ${r.suggested_note}` : "");
   $("plan-intro").textContent = none ? "" : planIntro(r);
   const mem = r.memory;
   $("plan-memory").hidden = !mem;
@@ -263,11 +274,12 @@ function renderPlan(r) {
   $("clear-list").innerHTML = s.clear.map((x) => `<li>${tickBox(x, `<span><b>${esc(x.title)}</b><span class="sub">${esc(x.detail)}</span></span>`)}</li>`).join("");
   $("colhead").hidden = none;
   $("colhead-title").textContent = s.clear.length ? "Then set up these groups" : "Set up these groups";
-  $("group-cards").innerHTML = s.groups.map((x, i) => groupCard(x, i, r)).join("");
+  if (!keep) $("group-cards").innerHTML = s.groups.map((x, i) => groupCard(x, i, r)).join("");
   $("no-groups").hidden = !none;
   $("no-groups").textContent = none ? "No groups to suggest. You need at least one senior player with a good personality and two young players in the first team. Try raising the mentee age or lowering the mentor age under Mentoring ages." : "";
   $("plan-key").hidden = none;
   renderPlanProgress(r);
+  if (keep) keepEditing(r);
 }
 
 // Ticking a step by hand: shown at once, then remembered with the save's plan.

@@ -6,10 +6,12 @@ from datetime import date
 from importlib import resources
 
 import pytest
+from conftest import make_player
 from test_load_save import fake_player
 from test_web import call
 
 from fm_mentor_opt.adapter import load_json
+from fm_mentor_opt.models import Personality, Squad
 from fm_mentor_opt.report import build_report
 from fm_mentor_opt.web import create_server
 
@@ -44,18 +46,57 @@ def test_score_flags_groups_fm_wont_take():
     assert mentors  # the sample squad has mentors to start from
 
 
+def hard_rule_squad():
+    """A mentor and two youngsters, one far above the mentor on Professionalism."""
+    keen = Personality(**{f: 9 for f in Personality.model_fields} | {"professionalism": 20})
+    return Squad(
+        club_name="Test FC",
+        players=[
+            make_player(1, 30, 15),
+            make_player(10, 17, 9, personality=keen),
+            make_player(11, 18, 9),
+        ],
+    )
+
+
 def test_a_hand_made_group_can_break_the_hard_rule_with_a_warning():
+    # The solver never makes this group; the user may, and must see the warning (sortitoutsi bug 2).
+    out = build_report(hard_rule_squad(), edited=[[1, 10, 11]])
+    (g,) = out["groups"]
+    assert g["problems"] == []  # FM takes it: the trait warning is the user's call
+    kid = next(m for m in g["members"] if m["uid"] == 10)
+    assert kid["risks"] == ["professionalism"]
+    assert any(w["uid"] == 10 and "Professionalism" in w["text"] for w in out["trait_warnings"])
+
+
+def test_groups_fm_wont_take_dont_count_as_mentored():
     r = build_report(SAMPLE)
-    mentees = sorted((m for g in r["groups"] for m in g["members"] if m["role"] == "mentee"),
-                     key=lambda m: -(m["professionalism"] or 0))  # fmt: skip
-    weakest_mentor = min((m for g in r["groups"] for m in g["members"] if m["role"] == "mentor"),
-                         key=lambda m: m["quality"])  # fmt: skip
-    edited = [[weakest_mentor["uid"], mentees[0]["uid"], mentees[1]["uid"]]]
+    groups = uids(r)
+    by = {m["uid"]: m for g in r["groups"] for m in g["members"]}
+    first = next(g for g in groups if sum(by[u]["role"] == "mentee" for u in g) == 2)
+    kid, mate = [u for u in first if by[u]["role"] == "mentee"]
+    edited = [[u for u in g if u != kid] for g in groups] + [[kid]]
     out = build_report(SAMPLE, edited=edited)
-    assert [m["uid"] for m in out["groups"][0]["members"]] == edited[0] or len(
-        out["groups"][0]["members"]
-    ) == 3
-    assert out["groups"][0]["problems"] == []  # FM takes it: the trait warning is the user's call
+    assert r["coverage"]["recommended"]["mentored"] == 9
+    assert out["coverage"]["recommended"]["mentored"] == 7  # he and the mate he left behind
+    reasons = {x["uid"]: x["reason"] for x in out["unplaced"]}
+    assert reasons[kid] == reasons[mate] == "His group isn't one FM will take yet."
+
+
+def test_an_edited_plan_says_when_the_suggested_one_places_more():
+    r = build_report(SAMPLE)
+    groups = uids(r)
+    by = {m["uid"]: m for g in r["groups"] for m in g["members"]}
+    kid = next(u for g in groups for u in g if by[u]["role"] == "mentee")
+    edited = [[u for u in g if u != kid] for g in groups]  # he's out, his group is short
+    out = build_report(SAMPLE, edited=edited, compare_suggested=True)
+    assert out["suggested_note"] == (
+        "The suggested plan would put 2 more youngsters in groups FM will take."
+    )
+    same = build_report(SAMPLE, edited=groups, compare_suggested=True)
+    assert same["suggested_note"] is None
+    assert build_report(SAMPLE, edited=edited)["suggested_note"] is None  # scoring a move: no solve
+    assert build_report(SAMPLE)["suggested_note"] is None
 
 
 @pytest.fixture

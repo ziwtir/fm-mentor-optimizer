@@ -21,7 +21,7 @@ def test_swap_keeps_groups_at_three():
 
 def test_new_group_and_no_empty_groups():
     assert move([[1], [2, 3, 4]], 1, "new") == [[2, 3, 4], [1]]
-    assert move([[1, 2, 3]], 9, 0) == [[1, 2, 3]]  # not in the plan: nothing moves
+    assert move([[1, 2, 3]], 9, 5) == [[1, 2, 3]]  # from the pool to a group that isn't there
 
 
 def test_move_menu_lists_every_group():
@@ -34,9 +34,10 @@ def test_move_menu_lists_every_group():
         "Swap with P7",
         "Swap with P8",
         "Start a new group",
+        "Take out of the groups",
     ]
     assert (
-        menu[0]["target"] == 1 and menu[1]["target"] == {"swap": 6} and menu[-1]["target"] == "new"
+        menu[0]["target"] == 1 and menu[1]["target"] == {"swap": 6} and menu[-2]["target"] == "new"
     )
 
 

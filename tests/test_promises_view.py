@@ -52,7 +52,8 @@ def test_missing_dates_show_no_bar():
 
 def test_finished_promises_say_the_save_cant_tell():
     html = body({"promises": [promise(1, "Tollefson", due="2033-01-10")]})
-    assert "Finished" in html and "Tollefson" in html and "doesn’t say whether it was kept" in html
+    assert "Finished" in html and "Tollefson" in html
+    assert "doesn’t say whether these were kept" in html
 
 
 def test_status_and_minutes_list():

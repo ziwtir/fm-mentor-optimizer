@@ -22,6 +22,7 @@ function promiseText(p) {
   return "A promise (FM doesn’t name this kind in the save)";
 }
 
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);  // "FM" stays in capitals
 const statusWord = (s) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 function statusMinutes(squad) {
@@ -58,8 +59,8 @@ function renderPromises(r) {
   }
   const cards = [];
   if (done.length) {
-    cards.push(`<section class="card"><h3 class="card-title">Finished</h3>${done.map(({ p }) => `<p class="prow-done"><b>${who(p)}</b> ${esc(promiseText(p).toLowerCase())}, ended ${esc(dateText(p.deadline))}.</p>`).join("")}
-      <p class="fineprint">The save doesn’t say whether it was kept. Check his Happiness screen in FM.</p></section>`);
+    cards.push(`<section class="card"><h3 class="card-title">Finished</h3>${done.map(({ p }) => `<p class="prow-done"><b>${who(p)}</b>, ${esc(lowerFirst(promiseText(p)))}, ended ${esc(dateText(p.deadline))}.</p>`).join("")}
+      <p class="fineprint">The save doesn’t say whether these were kept.</p></section>`);
   }
   const status = statusMinutes(r.squad || []);
   if (status.length) {

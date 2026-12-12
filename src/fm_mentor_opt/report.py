@@ -196,8 +196,13 @@ def build_report(
     remembered: RememberedPlan | None = None,
     previous: Squad | None = None,
     edited: list[list[int]] | None = None,
+    compare_suggested: bool = False,
 ) -> dict[str, Any]:
-    """The plan and everything the screens show. `previous` is the last check-in's squad."""
+    """The plan and everything the screens show. `previous` is the last check-in's squad.
+
+    With `edited` (the user's own groups) the solver doesn't run, unless `compare_suggested`
+    asks for the suggested plan too, to say when it would now put more youngsters in groups.
+    """
     cfg = AuditConfig(max_mentee_age=max_mentee_age, min_mentor_age=min_mentor_age)
     report = audit_squad(squad, cfg)
     current_uids = [g.member_uids for g in squad.mentoring_groups]
@@ -279,6 +284,24 @@ def build_report(
         reason = left_out_reason(a, plan.groups, taken_out)
         return pj(a) | {"held_back": held_back(a, plan.groups), "reason": reason}
 
+    # A group FM won't take (only an edited plan has them) doesn't mentor anyone yet.
+    valid = [g for g in plan.groups if not group_problems(g)]
+    stuck = [a for g in plan.groups if group_problems(g) for a in g if a.role == "mentee"]
+    unplaced = [left_out(a) for a in plan.unassigned_mentees] + [
+        pj(a) | {"held_back": [], "reason": "His group isn't one FM will take yet."} for a in stuck
+    ]
+    suggested_note = None
+    if edited is not None and compare_suggested:
+        suggested = solve(
+            report, max_group_size=max_group_size, current=current_uids, remembered=last
+        )
+        more = coverage(suggested.groups)["mentored"] - coverage(valid)["mentored"]
+        if more > 0:
+            suggested_note = (
+                f"The suggested plan would put {more} more youngster{'s' if more != 1 else ''} "
+                "in groups FM will take."
+            )
+
     prospects = assess_prospects(squad, report, plan, cfg, max_group_size)
 
     def prospect_json(x) -> dict[str, Any]:
@@ -338,12 +361,13 @@ def build_report(
         },
         "coverage": {
             "current": coverage(current_members) if squad.mentoring_groups else None,
-            "recommended": coverage(plan.groups),
+            "recommended": coverage(valid),
         },
         "flagged": [pj(a) for a in sorted(report.with_role("flagged"), key=lambda a: -a.influence)],
         "groups": groups,
         "edited": edited is not None,
-        "unplaced": [left_out(a) for a in plan.unassigned_mentees],
+        "suggested_note": suggested_note,
+        "unplaced": unplaced,
         # youngsters the trait rule leaves out: why a plan can place fewer, or score lower, than now
         "held_out": sum(
             1 for a in plan.unassigned_mentees if left_out_reason(a, plan.groups, taken_out)
