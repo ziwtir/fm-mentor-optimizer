@@ -212,3 +212,14 @@ def test_app_asks_for_the_club_when_it_cant_tell(app, fake_fmsave):
     assert status == 200 and report["club"] == "Real FC" and report["club_picked"]
     assert [p["name"] for p in report["squad"]] == ["Vet", "Kid"]
     assert report["groups_read"] is False
+
+
+def test_the_unread_groups_note_points_at_the_plan(fake_fmsave):
+    """Part 3 replaced the To do list with the plan's steps; the note must not send people to it."""
+    players = squad_at(CONTRACT) + [fake_player(9, "Elsewhere", 28, BORN, "dc", club_uid=42)]
+    fake_fmsave(players, [group_at(CONTRACT)], clubs=REPORTED, all_clubs=CLUBS)
+
+    notes = load_save("save.fm").notes
+    note = next(n for n in notes if "couldn't read your current mentoring groups" in n)
+    assert "To do" not in note
+    assert "tick each step yourself" in note

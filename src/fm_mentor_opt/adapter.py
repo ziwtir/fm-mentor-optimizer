@@ -673,8 +673,9 @@ def _squad_from(read: _SaveRead, warning_messages: list[str]) -> Squad:
     if not read.groups_read:
         notes.append(
             "The save reader couldn't read your current mentoring groups from this save, so "
-            "the To do list can't tick off groups you've already set up or say which to break "
-            "up. The recommended groups don't depend on them."
+            "the plan can't tell which groups you've already set up or which to break up: "
+            "tick each step yourself once it's done in FM. The recommended groups don't "
+            "depend on them."
         )
     return Squad(
         club_name=club_name,

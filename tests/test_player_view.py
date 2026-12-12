@@ -94,3 +94,12 @@ def test_a_loanee_has_a_page():
         " return [$('page-name').textContent, $('page-body').innerHTML];"
     )
     assert out[0] == "Segovia" and "Bristol City" in out[1] and "120" in out[1]
+
+
+def test_the_page_name_shrinks_on_a_narrow_window():
+    # A 46px "Christodoulopoulos" broke mid-word at 375 in Rubik: 32px there, like the plan's title.
+    from page_files import STATIC
+
+    css = (STATIC / "css" / "base.css").read_text("utf-8")
+    block = css[css.index("/* player page */") :]
+    assert "@media (max-width: 640px) { .page-name { font-size: var(--fs-big); } }" in block
