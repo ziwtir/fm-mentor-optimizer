@@ -6,7 +6,14 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Windows too: the app is a Windows app, and some things only break there (the release
+    # build runs the tests on Windows, so a Windows-only failure would otherwise first show up
+    # after a version is tagged).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
